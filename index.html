@@ -118,6 +118,8 @@ input.phys{width:74px;text-align:right;font-family:var(--mono);font-weight:600;p
 #dialog p{margin:0 0 8px;white-space:pre-line}
 #dialog .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:8px;font-weight:600;display:none;z-index:11;max-width:90%}
+#newer{background:var(--accent-soft);padding:8px 16px;font-size:14px;font-weight:600}
+#newer[hidden]{display:none}
 #warn{display:none;background:var(--over-soft);color:var(--over);padding:6px 16px;font-size:13px;font-weight:600}
 </style>
 </head>
@@ -125,11 +127,13 @@ input.phys{width:74px;text-align:right;font-family:var(--mono);font-weight:600;p
 <header>
   <h1>ARJO স্টক গণনা</h1>
   <div id="reportInfo">রিপোর্ট লোড হচ্ছে…</div>
+  <span id="sync" class="pill none"></span>
   <input type="file" id="file" accept=".pdf,.xlsx,.xls,.csv" hidden>
   <button class="btn" id="btnUpload">নতুন Inventory রিপোর্ট আপলোড</button>
   <button class="btn primary" id="btnExport">Excel ডাউনলোড</button>
 </header>
 <div id="warn"></div>
+<div id="newer" hidden><span id="newerText"></span> <button class="btn small primary" id="newerGo">এতে যান</button> <button class="btn small" id="newerNo">না, এখানেই থাকি</button></div>
 
 <div id="tabs" role="tablist" aria-label="লোকেশন"></div>
 
@@ -200,7 +204,7 @@ input.phys{width:74px;text-align:right;font-family:var(--mono);font-weight:600;p
 
 <div id="histView" class="pane" hidden>
   <div class="panehead">
-    <span>প্রতিটা Inventory আলাদা করে তারিখ ও সময়সহ এখানে সেভ থাকে (এই ব্রাউজারে)। পুরোনোটা খুলে আবার স্ক্যান করে গণনা চালানো যায়।</span>
+    <span id="histNote"></span>
     <button class="btn small" id="btnSnap">এখনকার গণনা এখনই সেভ করুন</button>
   </div>
   <table>
@@ -213,6 +217,7 @@ input.phys{width:74px;text-align:right;font-family:var(--mono);font-weight:600;p
 <div id="overlay"><div id="dialog" role="dialog" aria-modal="true"><h2 id="dTitle"></h2><p id="dText"></p><div class="acts" id="dActs"></div></div></div>
 <div id="toast" role="status"></div>
 
+<script src="config.js"></script>
 <script src="parser.js"></script>
 <script src="xlsx.full.min.js"></script>
 <script src="pdf.min.js"></script>
@@ -225,7 +230,7 @@ var fmt=function(n){return ((Math.round(n*100)/100)||0).toLocaleString('en-US')}
 var K={rows:'arjoCount.rows.v1',counts:'arjoCount.counts.v1',log:'arjoCount.log.v1'};
 
 var S={meta:{name:'',loaded:0},rows:[],counts:{},extras:{},log:[]};
-var locs=[],byLoc={},allMap={},active='',filter='all',view='list',rowEls={},storeOk=true;
+var locs=[],byLoc={},allMap={},rowIdx={},booting=true,active='',filter='all',view='list',rowEls={},storeOk=true;
 
 /* ---------- storage ---------- */
 function put(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){storeFail();return false}}
@@ -246,10 +251,10 @@ function mergeRows(rows){
   return out;
 }
 function buildIndex(){
-  locs=[];byLoc={};allMap={};
+  locs=[];byLoc={};allMap={};rowIdx={};
   S.rows.forEach(function(r){
-    if(!byLoc[r.l]){byLoc[r.l]={list:[],map:{}};locs.push(r.l)}
-    var K2=r.s.toUpperCase();byLoc[r.l].list.push(r);byLoc[r.l].map[K2]=r;if(!allMap[K2])allMap[K2]=r;
+    if(!byLoc[r.l]){byLoc[r.l]={list:[],map:{}};locs.push(r.l);rowIdx[r.l]={}}
+    var K2=r.s.toUpperCase();rowIdx[r.l][K2]=1;byLoc[r.l].list.push(r);byLoc[r.l].map[K2]=r;if(!allMap[K2])allMap[K2]=r;
   });
   locs.forEach(function(l){
     (S.extras[l]||[]).forEach(function(x){var r={s:x.s,t:x.t,v:x.v,c:x.c,l:l,q:0,u:x.u||0,x:1};byLoc[l].list.push(r);byLoc[l].map[x.s.toUpperCase()]=r});
@@ -397,22 +402,185 @@ function archiveCurrent(){if(!S.rows.length)return Promise.resolve(true);return 
 var snapT=0;function snapSoon(){clearTimeout(snapT);snapT=setTimeout(function(){archiveCurrent().then(function(){if(view==='hist')renderHist()})},3000)}
 function dateStr(ts){var d=new Date(ts),p=function(n){return (n<10?'0':'')+n};return p(d.getDate())+'/'+p(d.getMonth()+1)+'/'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes())}
 var histCache=[];
-function renderHist(){
+function drawHist(list,note){
+  histCache=list;$('histNote').textContent=note;
+  var h='';list.forEach(function(r,i){var m=r.sum||{},cur=r.id===S.meta.id;
+    h+='<tr><td class="mono">'+dateStr(r.started||r.savedAt)+'</td><td class="mono">'+dateStr(r.savedAt)+'</td><td>'+esc(r.name)+(cur?' <span class="tag">এখন চলছে</span>':'')+'</td><td class="n">'+(m.lines||0)+'</td><td class="n">'+fmt(m.sys||0)+'</td><td class="n">'+fmt(m.phy||0)+'</td><td class="n">'+fmt((m.sys||0)-(m.phy||0))+'</td><td class="n">'+fmt((m.sysA||0)-(m.phyA||0))+'</td>'+
+      '<td class="acts"><button class="btn small" data-a="xl" data-i="'+i+'">Excel</button>'+(cur?'':'<button class="btn small" data-a="open" data-i="'+i+'">খুলে গণনা করুন</button><button class="btn small danger" data-a="del" data-i="'+i+'">মুছুন</button>')+'</td></tr>'});
+  $('histBody').innerHTML=h;$('histEmpty').hidden=list.length>0;
+}
+function localHist(note){
   dbDo('readonly',function(st){return st.getAll()}).then(function(list){
-    if(list===null){$('histBody').innerHTML='';$('histEmpty').hidden=false;$('histEmpty').textContent='এই ব্রাউজারে পুরোনো রিপোর্ট সেভ করা যাচ্ছে না। প্রতিবার Excel ডাউনলোড করে রাখুন।';return}
-    if(!Array.isArray(list))list=[];list.sort(function(a,b){return b.savedAt-a.savedAt});histCache=list;
-    var h='';list.forEach(function(r,i){var m=r.sum||{},cur=r.id===S.meta.id;
-      h+='<tr><td class="mono">'+dateStr((r.meta&&r.meta.loaded)||r.savedAt)+'</td><td class="mono">'+dateStr(r.savedAt)+'</td><td>'+esc(r.name)+(cur?' <span class="tag">এখন চলছে</span>':'')+'</td><td class="n">'+(m.lines||0)+'</td><td class="n">'+fmt(m.sys||0)+'</td><td class="n">'+fmt(m.phy||0)+'</td><td class="n">'+fmt((m.sys||0)-(m.phy||0))+'</td><td class="n">'+fmt((m.sysA||0)-(m.phyA||0))+'</td>'+
-        '<td class="acts"><button class="btn small" data-a="xl" data-i="'+i+'">Excel</button>'+(cur?'':'<button class="btn small" data-a="open" data-i="'+i+'">খুলে গণনা করুন</button><button class="btn small danger" data-a="del" data-i="'+i+'">মুছুন</button>')+'</td></tr>'});
-    $('histBody').innerHTML=h;$('histEmpty').hidden=list.length>0;
+    if(list===null){$('histBody').innerHTML='';$('histEmpty').hidden=false;$('histEmpty').textContent='এই ব্রাউজারে Inventory সেভ করা যাচ্ছে না। প্রতিবার Excel ডাউনলোড করে রাখুন।';return}
+    if(!Array.isArray(list))list=[];list.sort(function(a,b){return b.savedAt-a.savedAt});
+    drawHist(list.map(function(r){return {id:r.id,name:r.name,started:(r.meta&&r.meta.loaded)||r.savedAt,savedAt:r.savedAt,sum:r.sum,rec:r}}),note);
   });
 }
+function cloudRowOf(c){var m=c.meta||{};var o={id:c.id,name:c.name,started:Date.parse(c.created_at)||m.loaded,savedAt:Date.parse(c.updated_at)||Date.now(),sum:m.sum,cloud:1};if(c.id===S.meta.id)o.sum=sessionRecord().sum;return o}
+function renderHist(){
+  if(!cloudOn){localHist('প্রতিটা Inventory আলাদা করে তারিখ ও সময়সহ এখানে সেভ থাকে (এই ব্রাউজারে)। পুরোনোটা খুলে আবার স্ক্যান করে গণনা চালানো যায়।');return}
+  api(LISTQ).then(function(list){cloudList=list;drawHist(list.map(cloudRowOf),'প্রতিটা Inventory আলাদা করে তারিখ ও সময়সহ অনলাইনে সেভ থাকে, সব কম্পিউটার থেকে দেখা যায়। পুরোনোটা খুলে আবার স্ক্যান করে গণনা চালানো যায়।')})
+    .catch(function(){localHist('ইন্টারনেট নেই। এই কম্পিউটারে সেভ থাকা Inventory দেখানো হচ্ছে।')});
+}
+function getRec(it){return it.rec?Promise.resolve(it.rec):fetchRec(it.id)}
 function withSession(rec,fn){var keep=S,ka=active;S={meta:rec.meta||{name:rec.name},rows:rec.rows,counts:rec.counts||{},extras:rec.extras||{},log:rec.log||[]};buildIndex();try{return fn()}finally{S=keep;active=ka;buildIndex()}}
-function openSession(rec){
-  archiveCurrent().then(function(){
+function openSession(rec,noArch){
+  return (noArch?Promise.resolve(true):archiveCurrent()).then(function(){
     S={meta:rec.meta||{name:rec.name,id:rec.id},rows:rec.rows,counts:rec.counts||{},extras:rec.extras||{},log:rec.log||[]};S.meta.id=rec.id;
-    saveRows();saveCounts();put(K.log,S.log);active='';renderAll();setView('list');toast('খোলা হয়েছে: '+rec.name+'। এখন স্ক্যান করে গণনা চালাতে পারেন।');
+    resetCursor();saveRows();saveCounts();put(K.log,S.log.slice(-5000));active='';renderAll();setView('list');
+    if(cloudOn){if(rec.cloud){put(FL+rec.id,1);return rebuildFromCloud().catch(function(){})}adoptLocal(S.counts,S.meta.done);flushSoon()}
   });
+}
+
+/* ---------- online save: every scan is an event; counts are the sum of events from all computers ---------- */
+var CFG=window.INV_CLOUD||null,cloudOn=!!(CFG&&CFG.url&&CFG.key),OB='arjoCount.outbox',FL='arjoCount.cloud.',LISTQ='inv_sessions?select=id,name,created_at,updated_at,meta&order=created_at.desc';
+var DEV=get('arjoCount.dev');if(!DEV){DEV='d'+Math.random().toString(36).slice(2,10);put('arjoCount.dev',DEV)}
+var outbox=(cloudOn&&get(OB))||[],mine={},seen={},lastId=0,online=true,cloudReady=false,initBusy=false,flushing=false,upOk={},cloudList=[],base=null,dismissed={},tick=0;
+function resetCursor(){seen={};lastId=0}
+function api(path,opt){
+  opt=opt||{};var h={apikey:CFG.key,Authorization:'Bearer '+CFG.key,'Content-Type':'application/json'};if(opt.prefer)h.Prefer=opt.prefer;
+  return fetch(CFG.url+'/rest/v1/'+path,{method:opt.method||'GET',headers:h,body:opt.body?JSON.stringify(opt.body):undefined,cache:'no-store'}).then(function(r){
+    return r.text().then(function(t){if(!r.ok)throw new Error(r.status+' '+t.slice(0,200));return t?JSON.parse(t):null})});
+}
+function setSync(){
+  var el=$('sync'),n=outbox.length;
+  if(!cloudOn){el.className='pill none';el.textContent='শুধু এই ডিভাইসে সেভ';return}
+  if(!online){el.className='pill short';el.textContent='ইন্টারনেট নেই'+(n?' · '+n+' টি পাঠানো বাকি':'')}
+  else if(n){el.className='pill over';el.textContent=n+' টি পাঠানো হচ্ছে'}
+  else{el.className='pill ok';el.textContent='অনলাইন সেভ চালু'}
+}
+function pushOut(o){
+  if(mine[o.cid])return;mine[o.cid]=1;
+  outbox.push({cid:o.cid,session_id:S.meta.id,loc:o.loc,sku:o.sku,delta:o.delta||0,kind:o.kind,device:DEV,ts:o.ts||new Date().toISOString(),info:o.info||null});
+}
+function emit(kind,loc,sku,delta,info){
+  if(!cloudOn)return;
+  pushOut({cid:DEV+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8),kind:kind,loc:loc,sku:sku,delta:delta,info:info});
+  put(OB,outbox);setSync();flushSoon();
+}
+function adoptLocal(counts,done){
+  var sid=S.meta.id;if(get(FL+sid))return;
+  Object.keys(counts||{}).forEach(function(l){Object.keys(counts[l]||{}).forEach(function(k){var c=counts[l][k];
+    pushOut({cid:'mig-'+sid+'-'+l+'-'+k,kind:'manual',loc:l,sku:k,delta:c[0],ts:new Date(c[1]||Date.now()).toISOString()})})});
+  Object.keys(done||{}).forEach(function(l){if(done[l])pushOut({cid:'mig-'+sid+'-done-'+l,kind:'done',loc:l,sku:'*',delta:1})});
+  put(OB,outbox);put(FL+sid,1);setSync();
+}
+function idxOf(rows){var ri={},all={};rows.forEach(function(r){var l=r.l||'All',k=r.s.toUpperCase();(ri[l]=ri[l]||{})[k]=1;if(!all[k])all[k]=r});return {rowIdx:ri,allIdx:all}}
+function fold(ev,st){
+  var l=ev.loc,k=String(ev.sku).toUpperCase(),d=+ev.delta||0,ts=Date.parse(ev.ts)||Date.now(),C=st.counts[l]||(st.counts[l]={});
+  if(ev.kind==='reset'){st.counts[l]={};st.extras[l]=[];if(st.log)for(var i=st.log.length-1;i>=0;i--)if(st.log[i].l===l)st.log.splice(i,1);return}
+  if(ev.kind==='done'){st.done[l]=d>0;return}
+  var x=mine[ev.cid]?0:1;
+  if(ev.kind==='clear'){delete C[k];if(st.log)st.log.push({ts:ts,l:l,s:ev.sku,d:0,m:1,x:x});return}
+  C[k]=[(C[k]?C[k][0]:0)+d,ts];
+  if(st.log)st.log.push({ts:ts,l:l,s:ev.sku,d:d,m:ev.kind==='manual'?1:0,u:ev.kind==='undo'?1:0,r:ev.kind==='undo'?1:0,p:1,x:x});
+  if(!(st.rowIdx[l]&&st.rowIdx[l][k])&&!(st.extras[l]||[]).some(function(e){return e.s.toUpperCase()===k})){
+    var o=st.allIdx[k],inf=ev.info||{};(st.extras[l]=st.extras[l]||[]).push({s:o?o.s:(inf.s||ev.sku),t:o?o.t:(inf.t||'অজানা কোড'),v:o?o.v:'',c:o?o.c:'',u:o?(o.u||0):0});
+  }
+}
+function foldAll(rows,evs){var ix=idxOf(rows),st={counts:{},extras:{},done:{},rowIdx:ix.rowIdx,allIdx:ix.allIdx,log:[]};evs.forEach(function(e){fold(e,st)});return st}
+async function fetchEvents(sid){
+  var all=[],off=0;
+  for(;;){var b=await api('inv_events?select=id,cid,loc,sku,delta,kind,ts,info&session_id=eq.'+encodeURIComponent(sid)+'&order=id.asc&limit=1000&offset='+off);all=all.concat(b);if(b.length<1000)break;off+=1000}
+  return all;
+}
+async function fetchRec(id){
+  var r=await api('inv_sessions?id=eq.'+encodeURIComponent(id)+'&select=id,name,created_at,updated_at,meta,rows');if(!r||!r.length)throw new Error('not found');
+  var evs=await fetchEvents(id),st=foldAll(r[0].rows,evs),m=Object.assign({},r[0].meta||{},{id:id,name:r[0].name,done:st.done});delete m.sum;
+  return {id:id,name:r[0].name,savedAt:Date.parse(r[0].updated_at)||Date.now(),meta:m,rows:r[0].rows,counts:st.counts,extras:st.extras,log:st.log,cloud:1};
+}
+async function rebuildFromCloud(){
+  var sid=S.meta.id,evs=await fetchEvents(sid);if(sid!==S.meta.id)return;
+  var cids={};evs.forEach(function(e){cids[e.cid]=1;seen[e.id]=1;if(e.id>lastId)lastId=e.id});
+  var n0=outbox.length;outbox=outbox.filter(function(e){return !cids[e.cid]});if(outbox.length!==n0)put(OB,outbox);
+  var st=foldAll(S.rows,evs);outbox.forEach(function(e){if(e.session_id===sid)fold(e,st)});
+  S.counts=st.counts;S.extras=st.extras;S.meta.done=st.done;S.log=st.log;
+  saveRows();saveCounts();put(K.log,S.log.slice(-5000));renderAll();setSync();
+}
+async function ensureSession(sid){
+  if(upOk[sid])return;var body;
+  if(sid===S.meta.id)body={id:sid,name:S.meta.name||'Inventory',meta:S.meta,rows:S.rows,created_at:new Date(S.meta.loaded||Date.now()).toISOString()};
+  else{
+    var rec=await dbDo('readonly',function(st){return st.get(sid)});
+    if(rec&&rec.rows)body={id:sid,name:rec.name||'Inventory',meta:rec.meta||{},rows:rec.rows,created_at:new Date((rec.meta&&rec.meta.loaded)||rec.savedAt||Date.now()).toISOString()};
+    else{var ex=await api('inv_sessions?select=id&id=eq.'+encodeURIComponent(sid));if(!ex.length){outbox=outbox.filter(function(e){return e.session_id!==sid});put(OB,outbox);return}upOk[sid]=1;return}
+  }
+  await api('inv_sessions?on_conflict=id',{method:'POST',prefer:'resolution=ignore-duplicates,return=minimal',body:body});upOk[sid]=1;
+}
+var flushT=0;function flushSoon(){clearTimeout(flushT);flushT=setTimeout(flush,150)}
+async function flush(){
+  if(!cloudOn||!cloudReady||flushing||!outbox.length)return;flushing=true;var sid=outbox[0].session_id;
+  try{
+    await ensureSession(sid);
+    var batch=outbox.filter(function(e){return e.session_id===sid}).slice(0,300);
+    if(batch.length){
+      await api('inv_events?on_conflict=cid',{method:'POST',prefer:'resolution=ignore-duplicates,return=minimal',body:batch});
+      var sent={};batch.forEach(function(e){sent[e.cid]=1});outbox=outbox.filter(function(e){return !sent[e.cid]});put(OB,outbox);
+    }
+    online=true;touchMeta();
+  }catch(e){online=false;delete upOk[sid]}
+  flushing=false;setSync();if(outbox.length&&online)flushSoon();
+}
+var metaT=0;function touchMeta(){
+  clearTimeout(metaT);metaT=setTimeout(function(){
+    var m=Object.assign({},S.meta,{sum:sessionRecord().sum});
+    api('inv_sessions?id=eq.'+encodeURIComponent(S.meta.id),{method:'PATCH',prefer:'return=minimal',body:{meta:m,name:S.meta.name||'Inventory',updated_at:new Date().toISOString()}}).catch(function(){});
+  },4000);
+}
+function applyRemote(evs){
+  var st={counts:S.counts,extras:S.extras,done:S.meta.done||(S.meta.done={}),rowIdx:rowIdx,allIdx:allMap,log:S.log},struct=false,keys={};
+  evs.forEach(function(e){var b=(S.extras[e.loc]||[]).length;fold(e,st);if(e.kind==='reset'||e.kind==='done'||(S.extras[e.loc]||[]).length!==b)struct=true;else if(e.loc===active)keys[String(e.sku).toUpperCase()]=1});
+  saveCounts();saveLog();
+  if(struct){saveRows();renderAll()}
+  else{Object.keys(keys).forEach(function(k){var r=byLoc[active]&&byLoc[active].map[k];if(r)updateRow(r,true)});renderTabs();renderTiles();if(view==='cat')renderCat()}
+  snapSoon();
+}
+function checkNewer(list){
+  cloudList=list;if(!list.length)return;var top=list[0];
+  if(top.id!==S.meta.id&&list.some(function(c){return c.id===S.meta.id})&&!dismissed[top.id]){
+    $('newerText').textContent='নতুন Inventory শুরু হয়েছে: '+top.name+' ('+dateStr(Date.parse(top.created_at))+')।';$('newer').hidden=false;$('newer').dataset.id=top.id;
+  }else $('newer').hidden=true;
+}
+async function cloudInit(){
+  if(initBusy)return;initBusy=true;
+  try{
+    var list=await api(LISTQ);cloudList=list;online=true;
+    var sid=S.meta.id,inCloud=list.some(function(c){return c.id===sid});
+    if(!get(FL+sid)){
+      var has=base&&Object.keys(base.c).some(function(l){return Object.keys(base.c[l]||{}).length>0});
+      if(!inCloud&&!has&&list.length){
+        var rec=await fetchRec(list[0].id);outbox.forEach(function(e){if(e.session_id===sid)e.session_id=rec.id});put(OB,outbox);
+        await openSession(rec,true);
+      }else if(inCloud){put(FL+sid,1);await rebuildFromCloud()}
+      else adoptLocal(base?base.c:S.counts,base?base.d:S.meta.done);
+    }else if(inCloud)await rebuildFromCloud();
+    cloudReady=true;
+  }catch(e){online=false}
+  initBusy=false;setSync();if(cloudReady)flush();
+}
+async function poll(){
+  if(!cloudReady){await cloudInit();return}
+  var sid=S.meta.id;
+  try{
+    var more=true;
+    while(more){
+      var evs=await api('inv_events?select=id,cid,loc,sku,delta,kind,ts,info&session_id=eq.'+encodeURIComponent(sid)+'&id=gt.'+Math.max(0,lastId-300)+'&order=id.asc&limit=1000');
+      if(sid!==S.meta.id)return;
+      var fresh=evs.filter(function(e){return !seen[e.id]});fresh.forEach(function(e){seen[e.id]=1;if(e.id>lastId)lastId=e.id});
+      var remote=fresh.filter(function(e){return !mine[e.cid]});if(remote.length)applyRemote(remote);
+      more=evs.length===1000&&fresh.length>0;
+    }
+    if(++tick%6===0)checkNewer(await api(LISTQ));
+    online=true;
+  }catch(e){online=false}
+  setSync();flush();
+}
+function pollLoop(){poll().catch(function(){}).then(function(){setTimeout(pollLoop,2500)})}
+function cloudStart(){
+  booting=false;setSync();if(!cloudOn)return;
+  outbox.forEach(function(e){mine[e.cid]=1});
+  if(!get(FL+S.meta.id))base={c:JSON.parse(JSON.stringify(S.counts||{})),d:Object.assign({},S.meta.done||{})};
+  pollLoop();
 }
 
 /* ---------- scanning ---------- */
@@ -442,7 +610,8 @@ function addCount(code,delta,force){
   }
   var prev=S.counts[active][code]||null,n=(prev?prev[0]:0)+delta;if(n<0)n=0;
   S.counts[active][code]=[n,Date.now()];
-  S.log.push({ts:Date.now(),l:active,s:r.s,d:delta,p:prev});
+  S.log.push({ts:Date.now(),l:active,s:r.s,d:n-(prev?prev[0]:0),p:prev?1:0});
+  emit('scan',active,r.s,n-(prev?prev[0]:0),r.x?{s:r.s,t:r.t}:null);
   saveCounts();saveLog();
   updateRow(r,true);refreshAfterChange();showLast(r,n,note||(r.x?'এই লোকেশনের রিপোর্টে নেই':''));
   beep(!r.x&&n<=r.q);
@@ -450,16 +619,18 @@ function addCount(code,delta,force){
 function setCount(key,val){
   var r=byLoc[active].map[key];if(!r)return;
   var prev=S.counts[active][key]||null;
-  if(val===''||val==null){if(!prev)return;delete S.counts[active][key];S.log.push({ts:Date.now(),l:active,s:r.s,d:-prev[0],p:prev,m:1})}
-  else{var n=Math.max(0,parseFloat(val)||0);if(prev&&prev[0]===n)return;S.counts[active][key]=[n,Date.now()];S.log.push({ts:Date.now(),l:active,s:r.s,d:n-(prev?prev[0]:0),p:prev,m:1})}
+  if(val===''||val==null){if(!prev)return;delete S.counts[active][key];S.log.push({ts:Date.now(),l:active,s:r.s,d:-prev[0],p:1,m:1});emit('clear',active,r.s,0)}
+  else{var n=Math.max(0,parseFloat(val)||0);if(prev&&prev[0]===n)return;S.counts[active][key]=[n,Date.now()];S.log.push({ts:Date.now(),l:active,s:r.s,d:n-(prev?prev[0]:0),p:prev?1:0,m:1});emit('manual',active,r.s,n-(prev?prev[0]:0))}
   saveCounts();saveLog();updateRow(r,false);refreshAfterChange();
 }
 function undo(){
   for(var i=S.log.length-1;i>=0;i--){
-    var e=S.log[i];if(e.l!==active||e.u)continue;
+    var e=S.log[i];if(e.l!==active||e.u||e.x)continue;
     var key=e.s.toUpperCase(),r=byLoc[active].map[key];if(!r)continue;
-    if(e.p)S.counts[active][key]=e.p;else delete S.counts[active][key];
-    e.u=1;S.log.push({ts:Date.now(),l:active,s:e.s,d:-e.d,u:1,r:1,p:null});
+    var c=S.counts[active][key],cur=c?c[0]:0,n=Math.max(0,cur-e.d);
+    if(!e.p&&n===0){delete S.counts[active][key];emit('clear',active,r.s,0)}
+    else{S.counts[active][key]=[n,Date.now()];emit('undo',active,r.s,n-cur)}
+    e.u=1;S.log.push({ts:Date.now(),l:active,s:e.s,d:-e.d,u:1,r:1});
     saveCounts();saveLog();updateRow(r,true);refreshAfterChange();
     toast('বাতিল হয়েছে: '+e.s+' ('+(e.d>0?'+':'')+e.d+')');return;
   }
@@ -521,11 +692,12 @@ async function onFile(f){
   }catch(e){$('reportInfo').textContent=old;ask('ফাইল পড়তে সমস্যা','ফাইলটি খোলা যায়নি ('+(e&&e.message||e)+')। অন্য ফাইল দিয়ে চেষ্টা করুন।',[{label:'ঠিক আছে',cls:'primary'}])}
 }
 function loadRows(rows,meta,keep){
-  S.rows=rows;S.meta=meta;if(!S.meta.id)S.meta.id='s'+Date.now();
+  S.rows=rows;S.meta=meta;if(!S.meta.id)S.meta.id='s'+Date.now()+Math.random().toString(36).slice(2,6);
   if(!keep){S.counts={};S.extras={};S.log=[];
     rows.forEach(function(r){if(r.p!=null){(S.counts[r.l]=S.counts[r.l]||{})[r.s.toUpperCase()]=[r.p,Date.now()];delete r.p}});
     saveRows();saveCounts();put(K.log,S.log)}
   active='';renderAll();
+  if(cloudOn&&!booting){resetCursor();adoptLocal(S.counts,S.meta.done);flushSoon()}
   $('last').dataset.state='';$('last').innerHTML='<div class="ttl">রিপোর্ট লোড হয়েছে। উপরে লোকেশন বেছে নিয়ে স্ক্যান শুরু করুন।</div>';
 }
 
@@ -597,9 +769,9 @@ $('search').addEventListener('input',applyFilter);
 $('tbody').addEventListener('change',function(e){var i=e.target;if(i.classList&&i.classList.contains('phys'))setCount(i.dataset.k,i.value)});
 $('tbody').addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.classList.contains('phys')){e.target.blur();focusScan()}});
 $('btnUndo').onclick=function(){undo();focusScan()};
-$('btnReset').onclick=function(){ask('গণনা মুছবেন?','"'+active+'" লোকেশনের সব Physical Qty মুছে যাবে। এটা আর ফেরানো যাবে না।',[{label:'বাতিল'},{label:'মুছে ফেলুন',cls:'danger',fn:function(){S.counts[active]={};S.extras[active]=[];S.log=S.log.filter(function(e){return e.l!==active});saveCounts();saveLog();renderAll()}}])};
+$('btnReset').onclick=function(){ask('গণনা মুছবেন?','"'+active+'" লোকেশনের সব Physical Qty মুছে যাবে। এটা আর ফেরানো যাবে না।',[{label:'বাতিল'},{label:'মুছে ফেলুন',cls:'danger',fn:function(){S.counts[active]={};S.extras[active]=[];S.log=S.log.filter(function(e){return e.l!==active});emit('reset',active,'*',0);saveCounts();saveLog();renderAll()}}])};
 $('btnDone').onclick=function(){
-  var l=active,set=function(v){S.meta.done=S.meta.done||{};S.meta.done[l]=v;saveRows();renderAll();snapSoon()};
+  var l=active,set=function(v){S.meta.done=S.meta.done||{};S.meta.done[l]=v;emit('done',l,'*',v?1:0);saveRows();renderAll();snapSoon()};
   if(isDone(l)){set(false);toast('"'+l+'" এর গণনা আবার চালু হয়েছে');return}
   var st=stats(l),left=st.n-st.sku;
   ask('"'+l+'" এর Count শেষ করবেন?',left+' টি পণ্য এখনও স্ক্যান হয়নি। Count শেষ করলে সেগুলোর Physical Qty ০ ধরা হবে, আর পুরো Qty গরমিল (কম) হিসেবে Difference রিপোর্টে উঠবে।\n\nভুল হলে পরে "গণনা আবার চালু করুন" চেপে ফেরানো যাবে।',[{label:'বাতিল'},{label:'Count শেষ করুন',cls:'primary',fn:function(){set(true);toast('"'+l+'" এর Count শেষ হয়েছে')}}]);
@@ -610,14 +782,17 @@ $('btnExport').onclick=function(){exportXlsx()};
 window.__invBook=function(){return XLSX.write(buildBook(),{bookType:'xlsx',type:'base64'})};
 document.querySelector('.views').addEventListener('click',function(e){var b=e.target.closest('.vbtn');if(b){setView(b.dataset.v);focusScan()}});
 $('catScope').addEventListener('change',renderCat);$('repType').addEventListener('change',renderCat);$('repUnc').addEventListener('change',renderCat);
-$('btnSnap').onclick=function(){archiveCurrent().then(function(ok){toast(ok?'এখনকার গণনা সেভ হয়েছে':'সেভ করা যায়নি। Excel ডাউনলোড করে রাখুন।');renderHist()})};
+$('btnSnap').onclick=function(){flush();archiveCurrent().then(function(ok){toast(ok?'এখনকার গণনা সেভ হয়েছে':'সেভ করা যায়নি। Excel ডাউনলোড করে রাখুন।');renderHist()})};
 $('histBody').addEventListener('click',function(e){
-  var b=e.target.closest('button');if(!b)return;var rec=histCache[+b.dataset.i];if(!rec)return;
-  if(b.dataset.a==='xl')exportXlsx(rec);
-  if(b.dataset.a==='open')ask('এই Inventory খুলবেন?','"'+rec.name+'" ('+dateStr(rec.savedAt)+') খুলে আবার স্ক্যান করে গণনা চালাতে পারবেন। এখনকার গণনা তালিকায় আলাদা করে সেভ থাকবে।',[{label:'বাতিল'},{label:'খুলুন',cls:'primary',fn:function(){openSession(rec)}}]);
-  if(b.dataset.a==='del')ask('মুছে ফেলবেন?','"'+rec.name+'" ('+dateStr(rec.savedAt)+') স্থায়ীভাবে মুছে যাবে।',[{label:'বাতিল'},{label:'মুছে ফেলুন',cls:'danger',fn:function(){dbDo('readwrite',function(st){return st.delete(rec.id)}).then(renderHist)}}]);
+  var b=e.target.closest('button');if(!b)return;var it=histCache[+b.dataset.i];if(!it)return;
+  var fail=function(){toast('আনা যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।')};
+  if(b.dataset.a==='xl'){if(it.id===S.meta.id)exportXlsx();else getRec(it).then(exportXlsx,fail)}
+  if(b.dataset.a==='open')ask('এই Inventory খুলবেন?','"'+it.name+'" ('+dateStr(it.started||it.savedAt)+') খুলে আবার স্ক্যান করে গণনা চালাতে পারবেন। এখনকার গণনা তালিকায় আলাদা করে সেভ থাকবে।',[{label:'বাতিল'},{label:'খুলুন',cls:'primary',fn:function(){getRec(it).then(function(rec){return openSession(rec).then(function(){toast('খোলা হয়েছে: '+rec.name+'। এখন স্ক্যান করে গণনা চালাতে পারেন।')})},fail)}}]);
+  if(b.dataset.a==='del')ask('মুছে ফেলবেন?','"'+it.name+'" ('+dateStr(it.started||it.savedAt)+') স্থায়ীভাবে মুছে যাবে'+(it.cloud?', সব কম্পিউটার থেকেই।':'।'),[{label:'বাতিল'},{label:'মুছে ফেলুন',cls:'danger',fn:function(){
+    (it.cloud?api('inv_sessions?id=eq.'+encodeURIComponent(it.id),{method:'DELETE',prefer:'return=minimal'}):Promise.resolve()).then(function(){return dbDo('readwrite',function(st){return st.delete(it.id)})}).then(renderHist,fail)}}]);
 });
-$('step').addEventListener('change',focusScan);
+$('newerGo').onclick=function(){var id=$('newer').dataset.id;$('newer').hidden=true;fetchRec(id).then(function(rec){return openSession(rec).then(function(){toast('নতুন Inventory খোলা হয়েছে: '+rec.name)})},function(){toast('আনা যায়নি। আবার চেষ্টা করুন।')})};
+$('newerNo').onclick=function(){dismissed[$('newer').dataset.id]=1;$('newer').hidden=true;focusScan()};
 
 /* ---------- start ---------- */
 (async function(){
@@ -635,7 +810,7 @@ $('step').addEventListener('change',focusScan);
     try{var r=await fetch('inventory.json');var rows=await r.json();loadRows(mergeRows(rows),{name:'Inventory 03/12/2026',loaded:Date.now()});archiveCurrent()}
     catch(e){$('reportInfo').textContent='কোনো রিপোর্ট লোড নেই। Inventory রিপোর্ট আপলোড করুন।'}
   }
-  focusScan();
+  cloudStart();focusScan();
 })();
 })();
 </script>
