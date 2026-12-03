@@ -70,15 +70,28 @@ header h1{font-size:18px;margin:0;font-weight:700;letter-spacing:.2px}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .tile{border:1px solid var(--line);border-radius:10px;padding:7px 10px}
 .tile span{font-size:12px;color:var(--muted);display:block}
-.tile b{font-family:var(--mono);font-size:20px;font-variant-numeric:tabular-nums}
+.tile b{font-family:var(--mono);font-size:20px;font-variant-numeric:tabular-nums;display:block;line-height:1.2}
+.tile small{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.vbtn{border:1px solid var(--line);background:var(--panel);padding:5px 12px;font-size:13px;font-weight:700}
+.vbtn:first-child{border-radius:8px 0 0 8px}.vbtn:last-of-type{border-radius:0 8px 8px 0}
+.vbtn[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.views{display:flex;margin-right:10px}
+.pane{flex:1;min-height:200px;overflow:auto;margin:0 16px 12px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.pane[hidden]{display:none}
+.panehead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted)}
+.panehead select{padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+tr.total td{font-weight:700;border-top:2px solid var(--line);background:var(--bg)}
+td.short{color:var(--short)}td.over{color:var(--over)}
+td.acts{white-space:nowrap}td.acts .btn{margin-right:4px}
 
 #tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 16px;flex-shrink:0}
 .chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:4px 12px;font-size:13px;font-weight:600}
 .chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 #search{margin-left:auto;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);min-width:200px}
 
-#ledger{flex:1;min-height:200px;overflow:auto;margin:0 16px 12px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
-table{border-collapse:collapse;width:100%;min-width:820px}
+
+table{border-collapse:collapse;width:100%;min-width:1180px}
+#catView table,#histView table{min-width:900px}
 th{position:sticky;top:0;background:var(--panel);text-align:left;font-size:12px;color:var(--muted);font-weight:700;padding:8px 10px;border-bottom:2px solid var(--line);z-index:1;white-space:nowrap}
 td{padding:5px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
 th.n,td.n{text-align:right}
@@ -138,14 +151,19 @@ input.phys{width:74px;text-align:right;font-family:var(--mono);font-weight:600;p
     <div id="recent"></div>
   </div>
   <div class="tiles">
-    <div class="tile"><span>System Qty</span><b id="tSys">0</b></div>
-    <div class="tile"><span>Physical Qty</span><b id="tPhy">0</b></div>
-    <div class="tile"><span>Difference (Qty − Physical)</span><b id="tDiff">0</b></div>
+    <div class="tile"><span>System Qty</span><b id="tSys">0</b><small id="tSysA"></small></div>
+    <div class="tile"><span>Physical Qty</span><b id="tPhy">0</b><small id="tPhyA"></small></div>
+    <div class="tile"><span>Difference (Qty − Physical)</span><b id="tDiff">0</b><small id="tDiffA"></small></div>
     <div class="tile"><span>গোনা হয়েছে (SKU)</span><b id="tSku">0</b></div>
   </div>
 </section>
 
 <div id="tools">
+  <div class="views">
+    <button class="vbtn" data-v="list" aria-pressed="true">পণ্য তালিকা</button>
+    <button class="vbtn" data-v="cat" aria-pressed="false">Category রিপোর্ট</button>
+    <button class="vbtn" data-v="hist" aria-pressed="false">পুরোনো রিপোর্ট</button>
+  </div>
   <button class="chip" data-f="all" aria-pressed="true">সব</button>
   <button class="chip" data-f="none" aria-pressed="false">গোনা হয়নি</button>
   <button class="chip" data-f="ok" aria-pressed="false">মিলেছে</button>
@@ -154,33 +172,57 @@ input.phys{width:74px;text-align:right;font-family:var(--mono);font-weight:600;p
   <input id="search" type="search" placeholder="SKU বা নাম খুঁজুন">
 </div>
 
-<div id="ledger">
+<div id="ledger" class="pane">
   <table>
     <thead><tr>
       <th>SKU</th><th>Title</th><th>Size</th><th>Category</th>
-      <th class="n">Qty</th><th class="n">Physical Qty</th><th class="n">Difference</th><th>অবস্থা</th><th>শেষ স্ক্যান</th>
+      <th class="n">Qty</th><th class="n">Price</th><th class="n">Total Amount</th><th class="n">Physical Qty</th><th class="n">Difference</th><th class="n">Diff. Amount</th><th>অবস্থা</th><th>শেষ স্ক্যান</th>
     </tr></thead>
     <tbody id="tbody"></tbody>
   </table>
   <div id="empty" hidden>এই ফিল্টারে কোনো পণ্য নেই।</div>
 </div>
 
+<div id="catView" class="pane" hidden>
+  <div class="panehead">
+    <label for="catScope">Category অনুযায়ী রিপোর্ট</label>
+    <select id="catScope"><option value="loc">শুধু এই লোকেশন</option><option value="all">সব লোকেশন একসাথে</option></select>
+    <span>Amount = Qty × Price</span>
+  </div>
+  <table>
+    <thead><tr><th>Category</th><th class="n">লাইন</th><th class="n">Qty</th><th class="n">Total Amount</th><th class="n">Physical Qty</th><th class="n">Physical Amount</th><th class="n">Difference</th><th class="n">Diff. Amount</th></tr></thead>
+    <tbody id="catBody"></tbody>
+  </table>
+</div>
+
+<div id="histView" class="pane" hidden>
+  <div class="panehead">
+    <span>নতুন রিপোর্ট আপলোড করলে আগের রিপোর্ট ও গণনা এখানে তারিখসহ সেভ থাকে (এই ব্রাউজারে)।</span>
+    <button class="btn small" id="btnSnap">এখনকার গণনা এখনই সেভ করুন</button>
+  </div>
+  <table>
+    <thead><tr><th>সেভের তারিখ</th><th>রিপোর্ট</th><th class="n">লাইন</th><th class="n">System Qty</th><th class="n">Physical Qty</th><th class="n">Difference</th><th class="n">Diff. Amount</th><th></th></tr></thead>
+    <tbody id="histBody"></tbody>
+  </table>
+  <div id="histEmpty" style="padding:28px;text-align:center;color:var(--muted)" hidden>এখনও কোনো পুরোনো রিপোর্ট সেভ হয়নি।</div>
+</div>
+
 <div id="overlay"><div id="dialog" role="dialog" aria-modal="true"><h2 id="dTitle"></h2><p id="dText"></p><div class="acts" id="dActs"></div></div></div>
 <div id="toast" role="status"></div>
 
 <script src="parser.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="xlsx.full.min.js"></script>
 <script src="pdf.min.js"></script>
 <script>
 (function(){
 'use strict';
 var $=function(id){return document.getElementById(id)};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
-var fmt=function(n){return (Math.round(n*100)/100).toLocaleString('en-US')};
+var fmt=function(n){return ((Math.round(n*100)/100)||0).toLocaleString('en-US')};
 var K={rows:'arjoCount.rows.v1',counts:'arjoCount.counts.v1',log:'arjoCount.log.v1'};
 
 var S={meta:{name:'',loaded:0},rows:[],counts:{},extras:{},log:[]};
-var locs=[],byLoc={},allMap={},active='',filter='all',rowEls={},storeOk=true;
+var locs=[],byLoc={},allMap={},active='',filter='all',view='list',rowEls={},storeOk=true;
 
 /* ---------- storage ---------- */
 function put(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){storeFail();return false}}
@@ -196,7 +238,7 @@ function mergeRows(rows){
   rows.forEach(function(r){
     var l=r.l||'All',k=l+'\u0001'+r.s.toUpperCase();
     if(seen[k]){seen[k].q+=r.q;if(r.p!=null)seen[k].p=(seen[k].p||0)+r.p}
-    else{seen[k]={s:r.s,t:r.t||'',v:r.v||'',c:r.c||'',l:l,q:r.q||0};if(r.p!=null)seen[k].p=r.p;out.push(seen[k])}
+    else{seen[k]={s:r.s,t:r.t||'',v:r.v||'',c:r.c||'',l:l,q:r.q||0,u:r.u||0,k:r.k||0};if(r.p!=null)seen[k].p=r.p;out.push(seen[k])}
   });
   return out;
 }
@@ -207,7 +249,7 @@ function buildIndex(){
     var K2=r.s.toUpperCase();byLoc[r.l].list.push(r);byLoc[r.l].map[K2]=r;if(!allMap[K2])allMap[K2]=r;
   });
   locs.forEach(function(l){
-    (S.extras[l]||[]).forEach(function(x){var r={s:x.s,t:x.t,v:x.v,c:x.c,l:l,q:0,x:1};byLoc[l].list.push(r);byLoc[l].map[x.s.toUpperCase()]=r});
+    (S.extras[l]||[]).forEach(function(x){var r={s:x.s,t:x.t,v:x.v,c:x.c,l:l,q:0,u:x.u||0,x:1};byLoc[l].list.push(r);byLoc[l].map[x.s.toUpperCase()]=r});
     if(!S.counts[l])S.counts[l]={};
   });
   if(locs.indexOf(active)<0)active=locs[0]||'';
@@ -215,8 +257,8 @@ function buildIndex(){
 function phys(l,key){var c=S.counts[l]&&S.counts[l][key];return c?c[0]:null}
 function stateOf(r){var p=phys(r.l,r.s.toUpperCase());if(p==null)return 'none';var d=r.q-p;return d===0?'ok':d>0?'short':'over'}
 function stats(l){
-  var o={sys:0,phy:0,sku:0,n:0};
-  ((byLoc[l]||{}).list||[]).forEach(function(r){var p=phys(l,r.s.toUpperCase());o.sys+=r.q;o.n++;if(p!=null){o.phy+=p;o.sku++}});
+  var o={sys:0,phy:0,sku:0,n:0,sysA:0,phyA:0};
+  ((byLoc[l]||{}).list||[]).forEach(function(r){var p=phys(l,r.s.toUpperCase()),u=r.u||0;o.sys+=r.q;o.sysA+=r.q*u;o.n++;if(p!=null){o.phy+=p;o.phyA+=p*u;o.sku++}});
   return o;
 }
 
@@ -234,10 +276,10 @@ function renderTabs(){
   $('tabs').innerHTML=h;
 }
 function rowHtml(r){
-  var key=r.s.toUpperCase(),c=S.counts[r.l][key],p=c?c[0]:null,st=stateOf(r),d=r.q-(p||0);
+  var key=r.s.toUpperCase(),c=S.counts[r.l][key],p=c?c[0]:null,st=stateOf(r),d=r.q-(p||0),u=r.u||0;
   return '<td class="sku">'+esc(r.s)+(r.x?'<span class="tag" title="এই লোকেশনের রিপোর্টে এই কোড ছিল না">রিপোর্টে নেই</span>':'')+'</td><td class="ttl">'+esc(r.t)+'</td><td>'+esc(r.v)+'</td><td>'+esc(r.c)+'</td>'+
-    '<td class="n">'+fmt(r.q)+'</td><td class="n"><input class="phys" type="number" min="0" aria-label="Physical Qty '+esc(r.s)+'" data-k="'+esc(key)+'" value="'+(p==null?'':p)+'" placeholder="0"></td>'+
-    '<td class="n diff">'+fmt(d)+'</td><td>'+pill(st,d)+'</td><td class="time">'+(c?timeStr(c[1]):'')+'</td>';
+    '<td class="n">'+fmt(r.q)+'</td><td class="n">'+fmt(u)+'</td><td class="n">'+fmt(r.q*u)+'</td><td class="n"><input class="phys" type="number" min="0" aria-label="Physical Qty '+esc(r.s)+'" data-k="'+esc(key)+'" value="'+(p==null?'':p)+'" placeholder="0"></td>'+
+    '<td class="n diff">'+fmt(d)+'</td><td class="n diff">'+fmt(d*u)+'</td><td>'+pill(st,d)+'</td><td class="time">'+(c?timeStr(c[1]):'')+'</td>';
 }
 function pill(st,d){
   if(st==='none')return '<span class="pill none">গোনা হয়নি</span>';
@@ -267,15 +309,70 @@ function matchRow(tr){
 function applyFilter(){var n=0,rows=$('tbody').children;for(var i=0;i<rows.length;i++)if(matchRow(rows[i]))n++;$('empty').hidden=n>0}
 function renderTiles(){
   var st=stats(active);
-  $('tSys').textContent=fmt(st.sys);$('tPhy').textContent=fmt(st.phy);$('tDiff').textContent=fmt(st.sys-st.phy);$('tSku').textContent=st.sku+' / '+st.n;
+  $('tSys').textContent=fmt(st.sys);$('tPhy').textContent=fmt(st.phy);$('tDiff').textContent=fmt(st.sys-st.phy);
+  $('tSysA').textContent='৳ '+fmt(st.sysA);$('tPhyA').textContent='৳ '+fmt(st.phyA);$('tDiffA').textContent='৳ '+fmt(st.sysA-st.phyA);$('tSku').textContent=st.sku+' / '+st.n;
   $('scanLabel').textContent='বারকোড স্ক্যান করুন · লোকেশন: '+active;
 }
 function renderRecent(){
   var a=S.log.filter(function(e){return e.l===active}).slice(-6).reverse().map(function(e){return e.s+(e.d>0?' +':' ')+e.d});
   $('recent').textContent=a.length?'সাম্প্রতিক: '+a.join('  ·  '):'';
 }
-function renderAll(){buildIndex();renderInfo();renderTabs();renderTable();renderTiles();renderRecent()}
-function refreshAfterChange(){renderTabs();renderTiles();renderRecent()}
+function catData(ls){
+  var m={},out=[];
+  ls.forEach(function(l){((byLoc[l]||{}).list||[]).forEach(function(r){
+    var c=r.c||'(No category)',o=m[c];if(!o){o=m[c]={c:c,n:0,q:0,a:0,p:0,pa:0};out.push(o)}
+    var p=phys(l,r.s.toUpperCase())||0,u=r.u||0;o.n++;o.q+=r.q;o.a+=r.q*u;o.p+=p;o.pa+=p*u;
+  })});
+  out.sort(function(a,b){return a.c<b.c?-1:a.c>b.c?1:0});return out;
+}
+function dcls(d){return d>0?' short':d<0?' over':''}
+function renderCat(){
+  var data=catData($('catScope').value==='all'?locs:[active]),t={n:0,q:0,a:0,p:0,pa:0},h='';
+  data.forEach(function(o){t.n+=o.n;t.q+=o.q;t.a+=o.a;t.p+=o.p;t.pa+=o.pa;
+    h+='<tr><td>'+esc(o.c)+'</td><td class="n">'+o.n+'</td><td class="n">'+fmt(o.q)+'</td><td class="n">'+fmt(o.a)+'</td><td class="n">'+fmt(o.p)+'</td><td class="n">'+fmt(o.pa)+'</td><td class="n'+dcls(o.q-o.p)+'">'+fmt(o.q-o.p)+'</td><td class="n'+dcls(o.q-o.p)+'">'+fmt(o.a-o.pa)+'</td></tr>'});
+  h+='<tr class="total"><td>মোট</td><td class="n">'+t.n+'</td><td class="n">'+fmt(t.q)+'</td><td class="n">'+fmt(t.a)+'</td><td class="n">'+fmt(t.p)+'</td><td class="n">'+fmt(t.pa)+'</td><td class="n">'+fmt(t.q-t.p)+'</td><td class="n">'+fmt(t.a-t.pa)+'</td></tr>';
+  $('catBody').innerHTML=h;
+}
+function setView(v){
+  view=v;[].forEach.call(document.querySelectorAll('.vbtn'),function(b){b.setAttribute('aria-pressed',b.dataset.v===v)});
+  $('ledger').hidden=v!=='list';$('catView').hidden=v!=='cat';$('histView').hidden=v!=='hist';
+  [].forEach.call(document.querySelectorAll('#tools .chip'),function(c){c.hidden=v!=='list'});$('search').hidden=v!=='list';
+  if(v==='cat')renderCat();if(v==='hist')renderHist();
+}
+function renderAll(){buildIndex();renderInfo();renderTabs();renderTable();renderTiles();renderRecent();if(view==='cat')renderCat()}
+function refreshAfterChange(){renderTabs();renderTiles();renderRecent();if(view==='cat')renderCat();snapSoon()}
+
+/* ---------- history (saved in this browser, by date) ---------- */
+var idbP=null;
+function openDb(){if(!idbP)idbP=new Promise(function(res){try{var rq=indexedDB.open('arjoCount',1);rq.onupgradeneeded=function(){rq.result.createObjectStore('sessions',{keyPath:'id'})};rq.onsuccess=function(){res(rq.result)};rq.onerror=function(){res(null)};rq.onblocked=function(){res(null)}}catch(e){res(null)}});return idbP}
+function dbDo(mode,fn){return openDb().then(function(db){if(!db)return null;return new Promise(function(res){try{var tx=db.transaction('sessions',mode),rq=fn(tx.objectStore('sessions')),val;rq.onsuccess=function(){val=rq.result===undefined?true:rq.result};tx.oncomplete=function(){res(val==null?true:val)};tx.onerror=tx.onabort=function(){res(null)}}catch(e){res(null)}})})}
+function sessionRecord(){
+  if(!S.meta.id)S.meta.id='s'+Date.now();
+  var sum={lines:S.rows.length,sys:0,phy:0,sysA:0,phyA:0};
+  locs.forEach(function(l){var st=stats(l);sum.sys+=st.sys;sum.phy+=st.phy;sum.sysA+=st.sysA;sum.phyA+=st.phyA});
+  return {id:S.meta.id,name:S.meta.name||'Inventory',savedAt:Date.now(),meta:S.meta,rows:S.rows,counts:S.counts,extras:S.extras,log:S.log.slice(-5000),sum:sum};
+}
+function archiveCurrent(){if(!S.rows.length)return Promise.resolve(true);return dbDo('readwrite',function(st){return st.put(sessionRecord())}).then(function(r){return !!r})}
+var snapT=0;function snapSoon(){clearTimeout(snapT);snapT=setTimeout(function(){archiveCurrent().then(function(){if(view==='hist')renderHist()})},3000)}
+function dateStr(ts){var d=new Date(ts),p=function(n){return (n<10?'0':'')+n};return p(d.getDate())+'/'+p(d.getMonth()+1)+'/'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes())}
+var histCache=[];
+function renderHist(){
+  dbDo('readonly',function(st){return st.getAll()}).then(function(list){
+    if(list===null){$('histBody').innerHTML='';$('histEmpty').hidden=false;$('histEmpty').textContent='এই ব্রাউজারে পুরোনো রিপোর্ট সেভ করা যাচ্ছে না। প্রতিবার Excel ডাউনলোড করে রাখুন।';return}
+    if(!Array.isArray(list))list=[];list.sort(function(a,b){return b.savedAt-a.savedAt});histCache=list;
+    var h='';list.forEach(function(r,i){var m=r.sum||{},cur=r.id===S.meta.id;
+      h+='<tr><td class="mono">'+dateStr(r.savedAt)+'</td><td>'+esc(r.name)+(cur?' <span class="tag">এখন চলছে</span>':'')+'</td><td class="n">'+(m.lines||0)+'</td><td class="n">'+fmt(m.sys||0)+'</td><td class="n">'+fmt(m.phy||0)+'</td><td class="n">'+fmt((m.sys||0)-(m.phy||0))+'</td><td class="n">'+fmt((m.sysA||0)-(m.phyA||0))+'</td>'+
+        '<td class="acts"><button class="btn small" data-a="xl" data-i="'+i+'">Excel</button>'+(cur?'':'<button class="btn small" data-a="open" data-i="'+i+'">খুলুন</button><button class="btn small danger" data-a="del" data-i="'+i+'">মুছুন</button>')+'</td></tr>'});
+    $('histBody').innerHTML=h;$('histEmpty').hidden=list.length>0;
+  });
+}
+function withSession(rec,fn){var keep=S,ka=active;S={meta:rec.meta||{name:rec.name},rows:rec.rows,counts:rec.counts||{},extras:rec.extras||{},log:rec.log||[]};buildIndex();try{return fn()}finally{S=keep;active=ka;buildIndex()}}
+function openSession(rec){
+  archiveCurrent().then(function(){
+    S={meta:rec.meta||{name:rec.name,id:rec.id},rows:rec.rows,counts:rec.counts||{},extras:rec.extras||{},log:rec.log||[]};S.meta.id=rec.id;
+    saveRows();saveCounts();put(K.log,S.log);active='';renderAll();setView('list');toast('পুরোনো রিপোর্ট খোলা হয়েছে: '+rec.name);
+  });
+}
 
 /* ---------- scanning ---------- */
 var actx=null;
@@ -297,9 +394,9 @@ function addCount(code,delta,force){
   if(!r){
     var other=allMap[code];
     if(!other&&!force){beep(false);showErr(code);return}
-    var x={s:other?other.s:code,t:other?other.t:'অজানা কোড',v:other?other.v:'',c:other?other.c:''};
+    var x={s:other?other.s:code,t:other?other.t:'অজানা কোড',v:other?other.v:'',c:other?other.c:'',u:other?(other.u||0):0};
     (S.extras[active]=S.extras[active]||[]).push(x);
-    r={s:x.s,t:x.t,v:x.v,c:x.c,l:active,q:0,x:1};L.list.push(r);L.map[code]=r;
+    r={s:x.s,t:x.t,v:x.v,c:x.c,l:active,q:0,u:x.u,x:1};L.list.push(r);L.map[code]=r;
     note='এই লোকেশনের রিপোর্টে নেই';
   }
   var prev=S.counts[active][code]||null,n=(prev?prev[0]:0)+delta;if(n<0)n=0;
@@ -321,7 +418,7 @@ function undo(){
     var e=S.log[i];if(e.l!==active||e.u)continue;
     var key=e.s.toUpperCase(),r=byLoc[active].map[key];if(!r)continue;
     if(e.p)S.counts[active][key]=e.p;else delete S.counts[active][key];
-    e.u=1;S.log.push({ts:Date.now(),l:active,s:e.s,d:-e.d,u:1,p:null});
+    e.u=1;S.log.push({ts:Date.now(),l:active,s:e.s,d:-e.d,u:1,r:1,p:null});
     saveCounts();saveLog();updateRow(r,true);refreshAfterChange();
     toast('বাতিল হয়েছে: '+e.s+' ('+(e.d>0?'+':'')+e.d+')');return;
   }
@@ -371,14 +468,18 @@ async function onFile(f){
     if(!rows.length){ask('রিপোর্ট পড়া যায়নি','এই ফাইলে SKU, Location, Qty কলামসহ কোনো টেবিল পাওয়া যায়নি। Current Inventory Report-এর PDF বা Excel দিন।',[{label:'ঠিক আছে',cls:'primary'}]);return}
     var tot=0,lc={},hasP=0;rows.forEach(function(r){tot+=r.q;lc[r.l]=(lc[r.l]||0)+r.q;if(r.p!=null)hasP++});
     var txt=rows.length+' লাইন, মোট '+fmt(tot)+' পিস পাওয়া গেছে।\n'+Object.keys(lc).map(function(l){return l+': '+fmt(lc[l])+' পিস'}).join('\n')+
-      (hasP?'\n\nএই ফাইলে আগের Physical Qty আছে ('+hasP+' লাইন)। সেগুলোও ফিরিয়ে আনা হবে।':'')+'\n\nএখনকার গণনা মুছে এই রিপোর্ট দিয়ে নতুন করে শুরু হবে। আগের গণনা দরকার হলে আগে Excel ডাউনলোড করে নিন।';
+      (hasP?'\n\nএই ফাইলে আগের Physical Qty আছে ('+hasP+' লাইন)। সেগুলোও ফিরিয়ে আনা হবে।':'')+'\n\nএখনকার রিপোর্ট ও গণনা "পুরোনো রিপোর্ট"-এ তারিখসহ সেভ থাকবে, তারপর এই নতুন রিপোর্ট দিয়ে গণনা শুরু হবে।';
     ask('নতুন রিপোর্ট লোড করবেন?',txt,[{label:'বাতিল'},{label:'লোড করুন',cls:'primary',fn:function(){
-      loadRows(rows,{name:(res.date?'Inventory '+res.date:f.name.replace(/\.[^.]+$/,'')),loaded:Date.now()});
+      var meta={name:(res.date?'Inventory '+res.date:f.name.replace(/\.[^.]+$/,'')),loaded:Date.now()};
+      archiveCurrent().then(function(ok){
+        if(ok){loadRows(rows,meta);toast('আগের রিপোর্ট সেভ হয়েছে, নতুন রিপোর্ট লোড হয়েছে');return}
+        ask('আগের রিপোর্ট সেভ হয়নি','এই ব্রাউজারে আগের রিপোর্ট সেভ করা গেল না। আগে "Excel ডাউনলোড" করে নিন, তারপর আবার আপলোড করুন।',[{label:'বাতিল',cls:'primary'},{label:'তবুও লোড করুন',cls:'danger',fn:function(){loadRows(rows,meta)}}]);
+      });
     }}]);
   }catch(e){$('reportInfo').textContent=old;ask('ফাইল পড়তে সমস্যা','ফাইলটি খোলা যায়নি ('+(e&&e.message||e)+')। অন্য ফাইল দিয়ে চেষ্টা করুন।',[{label:'ঠিক আছে',cls:'primary'}])}
 }
 function loadRows(rows,meta,keep){
-  S.rows=rows;S.meta=meta;
+  S.rows=rows;S.meta=meta;if(!S.meta.id)S.meta.id='s'+Date.now();
   if(!keep){S.counts={};S.extras={};S.log=[];
     rows.forEach(function(r){if(r.p!=null){(S.counts[r.l]=S.counts[r.l]||{})[r.s.toUpperCase()]=[r.p,Date.now()];delete r.p}});
     saveRows();saveCounts();put(K.log,S.log)}
@@ -390,36 +491,41 @@ function loadRows(rows,meta,keep){
 var dlP=null;function getDl(){if(!dlP)dlP=(window.claude&&window.claude.use)?window.claude.use('downloads').catch(function(){return null}):Promise.resolve(null);return dlP}
 function sheetName(n,used){var s=String(n).replace(/[\[\]:*?\/\\]/g,' ').slice(0,28)||'Sheet',b=s,i=2;while(used[s.toUpperCase()])s=b+' '+(i++);used[s.toUpperCase()]=1;return s}
 function buildBook(){
-  var wb=XLSX.utils.book_new(),used={SUMMARY:1,'SCAN LOG':1},sum=[['Location','System Qty','Physical Qty','Difference','SKU Lines','SKU Counted']];
+  var wb=XLSX.utils.book_new(),used={SUMMARY:1,'SCAN LOG':1,'CATEGORY REPORT':1},sum=[['Location','System Qty','System Amount','Physical Qty','Physical Amount','Difference','Difference Amount','SKU Lines','SKU Counted']];
   var sheets=[];
   locs.forEach(function(l){
-    var aoa=[['SKU','Title','Variation','Category','Qty','Physical Qty','Difference','Status','Last Scan','Note']],st=stats(l);
+    var aoa=[['SKU','Title','Variation','Category','Qty','Price','Total Amount','Physical Qty','Physical Amount','Difference','Difference Amount','Status','Last Scan','Note']],st=stats(l);
     byLoc[l].list.forEach(function(r,i){
-      var c=S.counts[l][r.s.toUpperCase()],p=c?c[0]:null,d=r.q-(p||0),stt=stateOf(r),n=i+2;
-      aoa.push([r.s,r.t,r.v,r.c,r.q,p==null?'':p,{t:'n',f:'E'+n+'-F'+n,v:d},stt==='none'?'Not counted':stt==='ok'?'Matched':stt==='short'?'Short':'Excess',c?timeStr(c[1]):'',r.x?'Not in system report for this location':'']);
+      var c=S.counts[l][r.s.toUpperCase()],p=c?c[0]:null,d=r.q-(p||0),stt=stateOf(r),n=i+2,u=r.u||0;
+      aoa.push([r.s,r.t,r.v,r.c,r.q,u,{t:'n',f:'E'+n+'*F'+n,v:r.q*u},p==null?'':p,{t:'n',f:'H'+n+'*F'+n,v:(p||0)*u},{t:'n',f:'E'+n+'-H'+n,v:d},{t:'n',f:'G'+n+'-I'+n,v:d*u},stt==='none'?'Not counted':stt==='ok'?'Matched':stt==='short'?'Short':'Excess',c?timeStr(c[1]):'',r.x?'Not in system report for this location':'']);
     });
-    var last=aoa.length;
-    aoa.push(['TOTAL','','','',{t:'n',f:'SUM(E2:E'+last+')',v:st.sys},{t:'n',f:'SUM(F2:F'+last+')',v:st.phy},{t:'n',f:'SUM(G2:G'+last+')',v:st.sys-st.phy},'','','']);
+    var last=aoa.length,sm=function(col,v){return {t:'n',f:'SUM('+col+'2:'+col+last+')',v:v}};
+    aoa.push(['TOTAL','','','',sm('E',st.sys),'',sm('G',st.sysA),sm('H',st.phy),sm('I',st.phyA),sm('J',st.sys-st.phy),sm('K',st.sysA-st.phyA),'','','']);
     var ws=XLSX.utils.aoa_to_sheet(aoa);
-    ws['!cols']=[{wch:14},{wch:48},{wch:10},{wch:16},{wch:9},{wch:13},{wch:11},{wch:13},{wch:16},{wch:34}];
-    ws['!autofilter']={ref:'A1:J'+last};
+    ws['!cols']=[{wch:14},{wch:48},{wch:10},{wch:16},{wch:9},{wch:9},{wch:13},{wch:13},{wch:15},{wch:11},{wch:17},{wch:13},{wch:16},{wch:34}];
+    ws['!autofilter']={ref:'A1:N'+last};
     sheets.push([sheetName(l,used),ws]);
-    sum.push([l,st.sys,st.phy,st.sys-st.phy,st.n,st.sku]);
+    sum.push([l,st.sys,st.sysA,st.phy,st.phyA,st.sys-st.phy,st.sysA-st.phyA,st.n,st.sku]);
   });
   var sw=XLSX.utils.aoa_to_sheet([[S.meta.name||'Inventory'],['Exported',timeStr(Date.now())],[]].concat(sum));
-  sw['!cols']=[{wch:22},{wch:13},{wch:13},{wch:12},{wch:11},{wch:12}];
+  sw['!cols']=[{wch:22},{wch:13},{wch:15},{wch:13},{wch:15},{wch:12},{wch:17},{wch:11},{wch:12}];
   XLSX.utils.book_append_sheet(wb,sw,'Summary');
+  var cr=[['Place','Category','Lines','System Qty','Total Amount','Physical Count','Physical Amount','Difference','Difference Amount']];
+  var addCat=function(label,ls){var t=[label,'TOTAL',0,0,0,0,0,0,0];catData(ls).forEach(function(o){var row=[label,o.c,o.n,o.q,o.a,o.p,o.pa,o.q-o.p,o.a-o.pa];cr.push(row);for(var i=2;i<9;i++)t[i]+=row[i]});cr.push(t);cr.push([])};
+  addCat('All Locations',locs);locs.forEach(function(l){addCat(l,[l])});
+  var cw=XLSX.utils.aoa_to_sheet(cr);cw['!cols']=[{wch:18},{wch:20},{wch:8},{wch:12},{wch:15},{wch:15},{wch:16},{wch:12},{wch:17}];
+  XLSX.utils.book_append_sheet(wb,cw,'Category Report');
   sheets.forEach(function(s){XLSX.utils.book_append_sheet(wb,s[1],s[0])});
   var lg=[['Time','Place','Code','Change','Type']];
-  S.log.forEach(function(e){lg.push([timeStr(e.ts),e.l,e.s,e.d,e.u?'Undo':e.m?'Manual':'Scan'])});
+  S.log.forEach(function(e){lg.push([timeStr(e.ts),e.l,e.s,e.d,e.r?'Undo':e.u?(e.m?'Manual (cancelled)':'Scan (cancelled)'):e.m?'Manual':'Scan'])});
   var lw=XLSX.utils.aoa_to_sheet(lg);lw['!cols']=[{wch:16},{wch:18},{wch:14},{wch:9},{wch:9}];
   XLSX.utils.book_append_sheet(wb,lw,'Scan Log');
   return wb;
 }
-async function exportXlsx(){
+async function exportXlsx(rec){
   try{
-    var data=XLSX.write(buildBook(),{bookType:'xlsx',type:'array'});
-    var d=new Date(),p=function(n){return (n<10?'0':'')+n};
+    var data=XLSX.write(rec?withSession(rec,buildBook):buildBook(),{bookType:'xlsx',type:'array'});
+    var d=new Date(rec?rec.savedAt:Date.now()),p=function(n){return (n<10?'0':'')+n};
     var name='Stock Count '+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+p(d.getMinutes())+'.xlsx';
     var blob=new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     var dl=await getDl();
@@ -435,7 +541,7 @@ document.addEventListener('keydown',function(e){
   if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA'||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.key.length===1&&e.key!==' ')$('scan').focus();
 });
-$('tabs').addEventListener('click',function(e){var b=e.target.closest('.tab');if(!b)return;active=locs[+b.dataset.i];renderTabs();renderTable();renderTiles();renderRecent();focusScan()});
+$('tabs').addEventListener('click',function(e){var b=e.target.closest('.tab');if(!b)return;active=locs[+b.dataset.i];renderTabs();renderTable();renderTiles();renderRecent();if(view==='cat')renderCat();focusScan()});
 $('tools').addEventListener('click',function(e){var b=e.target.closest('.chip');if(!b)return;filter=b.dataset.f;[].forEach.call(document.querySelectorAll('.chip'),function(c){c.setAttribute('aria-pressed',c===b)});applyFilter();focusScan()});
 $('search').addEventListener('input',applyFilter);
 $('tbody').addEventListener('change',function(e){var i=e.target;if(i.classList&&i.classList.contains('phys'))setCount(i.dataset.k,i.value)});
@@ -444,7 +550,17 @@ $('btnUndo').onclick=function(){undo();focusScan()};
 $('btnReset').onclick=function(){ask('গণনা মুছবেন?','"'+active+'" লোকেশনের সব Physical Qty মুছে যাবে। এটা আর ফেরানো যাবে না।',[{label:'বাতিল'},{label:'মুছে ফেলুন',cls:'danger',fn:function(){S.counts[active]={};S.extras[active]=[];S.log=S.log.filter(function(e){return e.l!==active});saveCounts();saveLog();renderAll()}}])};
 $('btnUpload').onclick=function(){$('file').click()};
 $('file').addEventListener('change',function(){var f=this.files[0];this.value='';if(f)onFile(f)});
-$('btnExport').onclick=exportXlsx;
+$('btnExport').onclick=function(){exportXlsx()};
+window.__invBook=function(){return XLSX.write(buildBook(),{bookType:'xlsx',type:'base64'})};
+document.querySelector('.views').addEventListener('click',function(e){var b=e.target.closest('.vbtn');if(b){setView(b.dataset.v);focusScan()}});
+$('catScope').addEventListener('change',renderCat);
+$('btnSnap').onclick=function(){archiveCurrent().then(function(ok){toast(ok?'এখনকার গণনা সেভ হয়েছে':'সেভ করা যায়নি। Excel ডাউনলোড করে রাখুন।');renderHist()})};
+$('histBody').addEventListener('click',function(e){
+  var b=e.target.closest('button');if(!b)return;var rec=histCache[+b.dataset.i];if(!rec)return;
+  if(b.dataset.a==='xl')exportXlsx(rec);
+  if(b.dataset.a==='open')ask('পুরোনো রিপোর্ট খুলবেন?','"'+rec.name+'" ('+dateStr(rec.savedAt)+') আবার খোলা হবে। এখনকার গণনা আগে সেভ হয়ে থাকবে।',[{label:'বাতিল'},{label:'খুলুন',cls:'primary',fn:function(){openSession(rec)}}]);
+  if(b.dataset.a==='del')ask('মুছে ফেলবেন?','"'+rec.name+'" ('+dateStr(rec.savedAt)+') স্থায়ীভাবে মুছে যাবে।',[{label:'বাতিল'},{label:'মুছে ফেলুন',cls:'danger',fn:function(){dbDo('readwrite',function(st){return st.delete(rec.id)}).then(renderHist)}}]);
+});
 $('step').addEventListener('change',focusScan);
 
 /* ---------- start ---------- */
@@ -453,6 +569,11 @@ $('step').addEventListener('change',focusScan);
   var saved=get(K.rows);
   if(saved&&saved.rows&&saved.rows.length){
     S.rows=saved.rows;S.meta=saved.meta||{};var c=get(K.counts)||{};S.counts=c.counts||{};S.extras=c.extras||{};S.log=get(K.log)||[];
+    if(!S.meta.id)S.meta.id='s'+(S.meta.loaded||Date.now());
+    if(!S.rows.some(function(r){return r.u!=null})){
+      try{var pr={},seed=await (await fetch('inventory.json')).json();seed.forEach(function(x){pr[x.s.toUpperCase()]=x});
+        S.rows.forEach(function(r){var x=pr[r.s.toUpperCase()];r.u=x?x.u:0;r.k=x?x.k:0});saveRows()}catch(e){}
+    }
     renderAll();
   }else{
     try{var r=await fetch('inventory.json');var rows=await r.json();loadRows(mergeRows(rows),{name:'Inventory 03/12/2026',loaded:Date.now()})}

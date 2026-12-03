@@ -26,11 +26,12 @@
       return -1;
     }
     var body = items.filter(function (i) { return i.y > hdr.SKU.y + 8 * u; });
-    var anchors = [], rest = [];
+    var anchors = [], rest = [], money = [];
     body.forEach(function (it) {
       var c = col(it);
       if (c === 5 && /^-?[\d,]+(\.\d+)?$/.test(clean(it.s))) anchors.push({ it: it, cells: [[], [], [], [], []] });
       else if (c >= 0 && c < 5) rest.push({ it: it, c: c });
+      else if (it.x > edges[6] && /^-?[\d,]+(\.\d+)?$/.test(clean(it.s))) money.push(it);
     });
     if (!anchors.length) return [];
     rest.forEach(function (r) {
@@ -61,7 +62,9 @@
     anchors.forEach(function (a) {
       var sku = text(a.cells[0], '').replace(/\s+/g, '');
       if (!sku) return;
-      out.push({ s: sku, t: text(a.cells[1], ' '), v: text(a.cells[2], ' '), c: text(a.cells[3], ' '), l: text(a.cells[4], ' ') || 'No Location', q: num(a.it.s) });
+      var m = money.filter(function (it) { return Math.abs(it.y - a.it.y) < 1.5; }).sort(function (x, y) { return x.x - y.x; }).map(function (it) { return num(it.s); });
+      var k = m.length ? m[0] : 0, up = m.length >= 3 ? m[2] : m.length === 2 ? m[1] : k;
+      out.push({ s: sku, t: text(a.cells[1], ' '), v: text(a.cells[2], ' '), c: text(a.cells[3], ' '), l: text(a.cells[4], ' ') || 'No Location', q: num(a.it.s), u: up, k: k });
     });
     return out;
   }
@@ -69,7 +72,7 @@
   // table: array of arrays from an Excel/CSV sheet
   function parseTable(table) {
     var hi = -1, map = {};
-    var want = { s: /^(sku|barcode|code|item ?code)$/i, t: /^(title|name|product|product ?name|item|description)$/i, v: /^(variation|variant|size)$/i, c: /^(category|cat)$/i, l: /^(location|warehouse|store|outlet|branch)$/i, q: /^(qty|quantity|stock|system ?qty|current ?stock)$/i, p: /^(physical ?qty|physical|counted)$/i };
+    var want = { s: /^(sku|barcode|code|item ?code)$/i, t: /^(title|name|product|product ?name|item|description)$/i, v: /^(variation|variant|size)$/i, c: /^(category|cat)$/i, l: /^(location|warehouse|store|outlet|branch)$/i, q: /^(qty|quantity|stock|system ?qty|current ?stock)$/i, p: /^(physical ?qty|physical|counted)$/i, u: /^(price|unit ?price|sale ?price|rate|mrp)$/i, k: /^(cost|unit ?cost|cost ?price)$/i };
     for (var r = 0; r < Math.min(table.length, 30) && hi < 0; r++) {
       var m = {};
       (table[r] || []).forEach(function (cell, ci) {
@@ -86,6 +89,8 @@
       if (!sku || /^total/i.test(sku)) continue;
       var o = { s: sku, t: map.t != null ? clean(row[map.t]) : '', v: map.v != null ? clean(row[map.v]) : '', c: map.c != null ? clean(row[map.c]) : '', l: (map.l != null ? clean(row[map.l]) : '') || '', q: isFinite(q) ? q : 0 };
       if (map.p != null && clean(row[map.p]) !== '' && isFinite(num(row[map.p]))) o.p = num(row[map.p]);
+      var uu = map.u != null ? num(row[map.u]) : NaN, kk = map.k != null ? num(row[map.k]) : NaN;
+      o.u = isFinite(uu) ? uu : isFinite(kk) ? kk : 0; o.k = isFinite(kk) ? kk : o.u;
       out.push(o);
     }
     return out;
