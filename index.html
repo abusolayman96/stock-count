@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ARJO Barcode Stock Count</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one-screen counting desk. Fixed top (report, location sheets, scan desk), scrolling ledger below. */
+:root{
+  --bg:#eef0f4; --panel:#ffffff; --ink:#151a2b; --muted:#5d667d; --line:#d5d9e3;
+  --accent:#2740a8; --accent-ink:#ffffff; --accent-soft:#e3e8fb;
+  --ok:#157347; --ok-soft:#dcf3e6; --short:#b3261e; --short-soft:#fbe1df; --over:#8a5a00; --over-soft:#fbedcc;
+  --body:"Hind Siliguri","Noto Sans Bengali",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;
+  --bg:#10131c; --panel:#191d2a; --ink:#e8ebf5; --muted:#9aa3ba; --line:#2d3346;
+  --accent:#8fa3ff; --accent-ink:#0d1230; --accent-soft:#232b4d;
+  --ok:#5fd39a; --ok-soft:#123324; --short:#ff8a80; --short-soft:#3d1a18; --over:#f2c35b; --over-soft:#3a2c0c;}}
+:root[data-theme="dark"]{color-scheme:dark;
+  --bg:#10131c; --panel:#191d2a; --ink:#e8ebf5; --muted:#9aa3ba; --line:#2d3346;
+  --accent:#8fa3ff; --accent-ink:#0d1230; --accent-soft:#232b4d;
+  --ok:#5fd39a; --ok-soft:#123324; --short:#ff8a80; --short-soft:#3d1a18; --over:#f2c35b; --over-soft:#3a2c0c;}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.45;display:flex;flex-direction:column}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+header{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+header h1{font-size:18px;margin:0;font-weight:700;letter-spacing:.2px}
+#reportInfo{color:var(--muted);font-size:13px;flex:1;min-width:180px}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:7px 12px;font-weight:600;font-size:14px}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.danger{color:var(--short)}
+.btn.small{padding:4px 9px;font-size:13px}
+
+#tabs{display:flex;gap:6px;padding:10px 16px 0;overflow-x:auto;flex-shrink:0}
+.tab{border:1px solid var(--line);border-bottom:none;background:transparent;border-radius:10px 10px 0 0;padding:8px 14px;text-align:left;min-width:150px;flex-shrink:0}
+.tab b{display:block;font-size:15px}
+.tab span{font-size:12px;color:var(--muted)}
+.tab[aria-selected="true"]{background:var(--panel);border-color:var(--accent);box-shadow:inset 0 3px 0 var(--accent)}
+.tab .bar{height:4px;border-radius:2px;background:var(--line);margin-top:5px;overflow:hidden}
+.tab .bar i{display:block;height:100%;background:var(--accent);width:0}
+
+#desk{background:var(--panel);border-top:1px solid var(--accent);border-bottom:1px solid var(--line);padding:12px 16px;display:grid;grid-template-columns:minmax(260px,1.1fr) minmax(260px,1.3fr) minmax(240px,1fr);gap:14px;flex-shrink:0}
+@media (max-width:900px){#desk{grid-template-columns:1fr}}
+.scanbox label{font-size:13px;color:var(--muted);font-weight:600;display:block;margin-bottom:4px}
+#scan{width:100%;font-family:var(--mono);font-size:24px;font-weight:600;padding:10px 12px;border:2px solid var(--accent);border-radius:10px;background:var(--bg);text-transform:uppercase}
+#scan::placeholder{font-family:var(--body);font-size:16px;font-weight:500;text-transform:none}
+.scanrow{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+#step{width:64px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-family:var(--mono)}
+
+#last{border:1px solid var(--line);border-left:6px solid var(--line);border-radius:10px;padding:10px 12px;min-height:104px;display:flex;flex-direction:column;justify-content:center;gap:2px}
+#last[data-state="ok"]{border-left-color:var(--ok);background:var(--ok-soft)}
+#last[data-state="short"]{border-left-color:var(--accent);background:var(--accent-soft)}
+#last[data-state="over"]{border-left-color:var(--over);background:var(--over-soft)}
+#last[data-state="err"]{border-left-color:var(--short);background:var(--short-soft)}
+#last .sku{font-family:var(--mono);font-size:22px;font-weight:600}
+#last .ttl{font-size:13px;color:var(--muted)}
+#last .nums{display:flex;gap:18px;margin-top:4px;font-size:13px;color:var(--muted)}
+#last .nums b{font-family:var(--mono);font-size:22px;color:var(--ink);display:block;line-height:1.1}
+#recent{font-size:12px;color:var(--muted);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tile{border:1px solid var(--line);border-radius:10px;padding:7px 10px}
+.tile span{font-size:12px;color:var(--muted);display:block}
+.tile b{font-family:var(--mono);font-size:20px;font-variant-numeric:tabular-nums}
+
+#tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 16px;flex-shrink:0}
+.chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:4px 12px;font-size:13px;font-weight:600}
+.chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+#search{margin-left:auto;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);min-width:200px}
+
+#ledger{flex:1;min-height:200px;overflow:auto;margin:0 16px 12px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;min-width:820px}
+th{position:sticky;top:0;background:var(--panel);text-align:left;font-size:12px;color:var(--muted);font-weight:700;padding:8px 10px;border-bottom:2px solid var(--line);z-index:1;white-space:nowrap}
+td{padding:5px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+th.n,td.n{text-align:right}
+td.sku{font-family:var(--mono);font-weight:600;white-space:nowrap}
+td.ttl{font-size:13px}
+td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
+td.time{font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap}
+tr[data-st="none"] td.diff{color:var(--muted)}
+tr.hide{display:none}
+tr.flash td{background:var(--accent-soft)}
+input.phys{width:74px;text-align:right;font-family:var(--mono);font-weight:600;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+.pill{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:700;white-space:nowrap;border:1px solid transparent}
+.pill.none{color:var(--muted);border-color:var(--line)}
+.pill.ok{background:var(--ok-soft);color:var(--ok)}
+.pill.short{background:var(--short-soft);color:var(--short)}
+.pill.over{background:var(--over-soft);color:var(--over)}
+.tag{font-size:11px;font-weight:700;color:var(--over);border:1px solid var(--over);border-radius:4px;padding:0 4px;margin-left:6px;white-space:nowrap}
+#empty{padding:28px;text-align:center;color:var(--muted)}
+
+#overlay{position:fixed;inset:0;background:rgba(10,12,22,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+#overlay.on{display:flex}
+#dialog{background:var(--panel);border-radius:12px;padding:18px 20px;max-width:520px;width:100%;border:1px solid var(--line)}
+#dialog h2{margin:0 0 8px;font-size:18px}
+#dialog p{margin:0 0 8px;white-space:pre-line}
+#dialog .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:8px;font-weight:600;display:none;z-index:11;max-width:90%}
+#warn{display:none;background:var(--over-soft);color:var(--over);padding:6px 16px;font-size:13px;font-weight:600}
+</style>
+</head>
+<body>
+<header>
+  <h1>ARJO স্টক গণনা</h1>
+  <div id="reportInfo">রিপোর্ট লোড হচ্ছে…</div>
+  <input type="file" id="file" accept=".pdf,.xlsx,.xls,.csv" hidden>
+  <button class="btn" id="btnUpload">নতুন Inventory রিপোর্ট আপলোড</button>
+  <button class="btn primary" id="btnExport">Excel ডাউনলোড</button>
+</header>
+<div id="warn"></div>
+
+<div id="tabs" role="tablist" aria-label="লোকেশন"></div>
+
+<section id="desk">
+  <div class="scanbox">
+    <label for="scan" id="scanLabel">বারকোড স্ক্যান করুন</label>
+    <input id="scan" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="এখানে স্ক্যান করুন বা কোড লিখে Enter চাপুন">
+    <div class="scanrow">
+      <label for="step">প্রতি স্ক্যানে যোগ হবে</label>
+      <input id="step" type="number" min="1" value="1">
+      <button class="btn small" id="btnUndo">শেষ স্ক্যান বাতিল</button>
+      <button class="btn small danger" id="btnReset">এই লোকেশনের গণনা মুছুন</button>
+    </div>
+  </div>
+  <div>
+    <div id="last" data-state="">
+      <div class="ttl">এখনও কিছু স্ক্যান হয়নি। স্ক্যানার দিয়ে পণ্যের বারকোড স্ক্যান করলে Physical Qty-তে ১ করে যোগ হবে।</div>
+    </div>
+    <div id="recent"></div>
+  </div>
+  <div class="tiles">
+    <div class="tile"><span>System Qty</span><b id="tSys">0</b></div>
+    <div class="tile"><span>Physical Qty</span><b id="tPhy">0</b></div>
+    <div class="tile"><span>Difference (Qty − Physical)</span><b id="tDiff">0</b></div>
+    <div class="tile"><span>গোনা হয়েছে (SKU)</span><b id="tSku">0</b></div>
+  </div>
+</section>
+
+<div id="tools">
+  <button class="chip" data-f="all" aria-pressed="true">সব</button>
+  <button class="chip" data-f="none" aria-pressed="false">গোনা হয়নি</button>
+  <button class="chip" data-f="ok" aria-pressed="false">মিলেছে</button>
+  <button class="chip" data-f="short" aria-pressed="false">কম</button>
+  <button class="chip" data-f="over" aria-pressed="false">বেশি</button>
+  <input id="search" type="search" placeholder="SKU বা নাম খুঁজুন">
+</div>
+
+<div id="ledger">
+  <table>
+    <thead><tr>
+      <th>SKU</th><th>Title</th><th>Size</th><th>Category</th>
+      <th class="n">Qty</th><th class="n">Physical Qty</th><th class="n">Difference</th><th>অবস্থা</th><th>শেষ স্ক্যান</th>
+    </tr></thead>
+    <tbody id="tbody"></tbody>
+  </table>
+  <div id="empty" hidden>এই ফিল্টারে কোনো পণ্য নেই।</div>
+</div>
+
+<div id="overlay"><div id="dialog" role="dialog" aria-modal="true"><h2 id="dTitle"></h2><p id="dText"></p><div class="acts" id="dActs"></div></div></div>
+<div id="toast" role="status"></div>
+
+<script src="parser.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="pdf.min.js"></script>
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id)};
+var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+var fmt=function(n){return (Math.round(n*100)/100).toLocaleString('en-US')};
+var K={rows:'arjoCount.rows.v1',counts:'arjoCount.counts.v1',log:'arjoCount.log.v1'};
+
+var S={meta:{name:'',loaded:0},rows:[],counts:{},extras:{},log:[]};
+var locs=[],byLoc={},allMap={},active='',filter='all',rowEls={},storeOk=true;
+
+/* ---------- storage ---------- */
+function put(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){storeFail();return false}}
+function get(k){try{var v=localStorage.getItem(k);return v?JSON.parse(v):null}catch(e){return null}}
+function storeFail(){if(!storeOk)return;storeOk=false;var w=$('warn');w.style.display='block';w.textContent='এই ব্রাউজারে গণনা সেভ হচ্ছে না। পেজ বন্ধ করার আগে অবশ্যই Excel ডাউনলোড করে রাখুন।'}
+function saveCounts(){put(K.counts,{counts:S.counts,extras:S.extras})}
+var logTimer=0;function saveLog(){clearTimeout(logTimer);logTimer=setTimeout(function(){if(S.log.length>5000)S.log=S.log.slice(-5000);put(K.log,S.log)},400)}
+function saveRows(){put(K.rows,{meta:S.meta,rows:S.rows})}
+
+/* ---------- model ---------- */
+function mergeRows(rows){
+  var seen={},out=[];
+  rows.forEach(function(r){
+    var l=r.l||'All',k=l+'\u0001'+r.s.toUpperCase();
+    if(seen[k]){seen[k].q+=r.q;if(r.p!=null)seen[k].p=(seen[k].p||0)+r.p}
+    else{seen[k]={s:r.s,t:r.t||'',v:r.v||'',c:r.c||'',l:l,q:r.q||0};if(r.p!=null)seen[k].p=r.p;out.push(seen[k])}
+  });
+  return out;
+}
+function buildIndex(){
+  locs=[];byLoc={};allMap={};
+  S.rows.forEach(function(r){
+    if(!byLoc[r.l]){byLoc[r.l]={list:[],map:{}};locs.push(r.l)}
+    var K2=r.s.toUpperCase();byLoc[r.l].list.push(r);byLoc[r.l].map[K2]=r;if(!allMap[K2])allMap[K2]=r;
+  });
+  locs.forEach(function(l){
+    (S.extras[l]||[]).forEach(function(x){var r={s:x.s,t:x.t,v:x.v,c:x.c,l:l,q:0,x:1};byLoc[l].list.push(r);byLoc[l].map[x.s.toUpperCase()]=r});
+    if(!S.counts[l])S.counts[l]={};
+  });
+  if(locs.indexOf(active)<0)active=locs[0]||'';
+}
+function phys(l,key){var c=S.counts[l]&&S.counts[l][key];return c?c[0]:null}
+function stateOf(r){var p=phys(r.l,r.s.toUpperCase());if(p==null)return 'none';var d=r.q-p;return d===0?'ok':d>0?'short':'over'}
+function stats(l){
+  var o={sys:0,phy:0,sku:0,n:0};
+  ((byLoc[l]||{}).list||[]).forEach(function(r){var p=phys(l,r.s.toUpperCase());o.sys+=r.q;o.n++;if(p!=null){o.phy+=p;o.sku++}});
+  return o;
+}
+
+/* ---------- render ---------- */
+function renderInfo(){
+  var tot=0;S.rows.forEach(function(r){tot+=r.q});
+  $('reportInfo').textContent=(S.meta.name||'Inventory')+' · '+S.rows.length+' লাইন · '+fmt(tot)+' পিস · '+locs.length+' লোকেশন';
+}
+function renderTabs(){
+  var h='';
+  locs.forEach(function(l,i){
+    var st=stats(l),pc=st.sys>0?Math.min(100,Math.round(st.phy/st.sys*100)):0;
+    h+='<button class="tab" role="tab" id="tab'+i+'" data-i="'+i+'" aria-selected="'+(l===active)+'"><b>'+esc(l)+'</b><span class="mono">'+fmt(st.phy)+' / '+fmt(st.sys)+' পিস</span><div class="bar"><i style="width:'+pc+'%"></i></div></button>';
+  });
+  $('tabs').innerHTML=h;
+}
+function rowHtml(r){
+  var key=r.s.toUpperCase(),c=S.counts[r.l][key],p=c?c[0]:null,st=stateOf(r),d=r.q-(p||0);
+  return '<td class="sku">'+esc(r.s)+(r.x?'<span class="tag" title="এই লোকেশনের রিপোর্টে এই কোড ছিল না">রিপোর্টে নেই</span>':'')+'</td><td class="ttl">'+esc(r.t)+'</td><td>'+esc(r.v)+'</td><td>'+esc(r.c)+'</td>'+
+    '<td class="n">'+fmt(r.q)+'</td><td class="n"><input class="phys" type="number" min="0" aria-label="Physical Qty '+esc(r.s)+'" data-k="'+esc(key)+'" value="'+(p==null?'':p)+'" placeholder="0"></td>'+
+    '<td class="n diff">'+fmt(d)+'</td><td>'+pill(st,d)+'</td><td class="time">'+(c?timeStr(c[1]):'')+'</td>';
+}
+function pill(st,d){
+  if(st==='none')return '<span class="pill none">গোনা হয়নি</span>';
+  if(st==='ok')return '<span class="pill ok">মিলেছে</span>';
+  if(st==='short')return '<span class="pill short">কম '+fmt(d)+'</span>';
+  return '<span class="pill over">বেশি '+fmt(-d)+'</span>';
+}
+function timeStr(ts){var d=new Date(ts),p=function(n){return (n<10?'0':'')+n};return p(d.getDate())+'/'+p(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds())}
+function renderTable(){
+  var tb=$('tbody');tb.textContent='';rowEls={};
+  var frag=document.createDocumentFragment();
+  ((byLoc[active]||{}).list||[]).forEach(function(r){frag.appendChild(makeRow(r))});
+  tb.appendChild(frag);applyFilter();
+}
+function makeRow(r){var tr=document.createElement('tr');tr.dataset.st=stateOf(r);tr.innerHTML=rowHtml(r);tr._r=r;rowEls[r.s.toUpperCase()]=tr;return tr}
+function updateRow(r,flash){
+  var key=r.s.toUpperCase(),tr=rowEls[key];
+  if(!tr){tr=makeRow(r);$('tbody').appendChild(tr)}else{tr.dataset.st=stateOf(r);tr.innerHTML=rowHtml(r)}
+  matchRow(tr);
+  if(flash){tr.classList.add('flash');setTimeout(function(){tr.classList.remove('flash')},900)}
+}
+function matchRow(tr){
+  var q=$('search').value.trim().toUpperCase(),r=tr._r;
+  var ok=(filter==='all'||tr.dataset.st===filter)&&(!q||r.s.toUpperCase().indexOf(q)>=0||r.t.toUpperCase().indexOf(q)>=0);
+  tr.classList.toggle('hide',!ok);return ok;
+}
+function applyFilter(){var n=0,rows=$('tbody').children;for(var i=0;i<rows.length;i++)if(matchRow(rows[i]))n++;$('empty').hidden=n>0}
+function renderTiles(){
+  var st=stats(active);
+  $('tSys').textContent=fmt(st.sys);$('tPhy').textContent=fmt(st.phy);$('tDiff').textContent=fmt(st.sys-st.phy);$('tSku').textContent=st.sku+' / '+st.n;
+  $('scanLabel').textContent='বারকোড স্ক্যান করুন · লোকেশন: '+active;
+}
+function renderRecent(){
+  var a=S.log.filter(function(e){return e.l===active}).slice(-6).reverse().map(function(e){return e.s+(e.d>0?' +':' ')+e.d});
+  $('recent').textContent=a.length?'সাম্প্রতিক: '+a.join('  ·  '):'';
+}
+function renderAll(){buildIndex();renderInfo();renderTabs();renderTable();renderTiles();renderRecent()}
+function refreshAfterChange(){renderTabs();renderTiles();renderRecent()}
+
+/* ---------- scanning ---------- */
+var actx=null;
+function beep(good){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();var o=actx.createOscillator(),g=actx.createGain();o.type=good?'sine':'square';o.frequency.value=good?880:220;g.gain.value=.12;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+(good?.08:.35))}catch(e){}}
+function showLast(r,p,note){
+  var st=stateOf(r),d=r.q-p,el=$('last');el.dataset.state=st;
+  el.innerHTML='<div class="sku">'+esc(r.s)+'</div><div class="ttl">'+esc(r.t)+(r.v?' · '+esc(r.v):'')+(note?' · <b>'+esc(note)+'</b>':'')+'</div>'+
+    '<div class="nums"><div>System<b>'+fmt(r.q)+'</b></div><div>Physical<b>'+fmt(p)+'</b></div><div>Difference<b>'+fmt(d)+'</b></div><div>'+pill(st,d)+'</div></div>';
+}
+function showErr(code){
+  var el=$('last');el.dataset.state='err';
+  el.innerHTML='<div class="sku">'+esc(code)+'</div><div class="ttl"><b>এই কোড রিপোর্টের কোনো লোকেশনে নেই।</b> বারকোড ঠিকমতো পড়েছে কি না দেখুন।</div><div><button class="btn small" id="btnForce">তবুও এই লোকেশনে গুনুন</button></div>';
+  $('btnForce').onclick=function(){addCount(code,stepVal(),true);focusScan()};
+}
+function stepVal(){var n=parseInt($('step').value,10);return n>0?n:1}
+function addCount(code,delta,force){
+  code=String(code).replace(/\s+/g,'').toUpperCase();if(!code||!active)return;
+  var L=byLoc[active],r=L.map[code],note='';
+  if(!r){
+    var other=allMap[code];
+    if(!other&&!force){beep(false);showErr(code);return}
+    var x={s:other?other.s:code,t:other?other.t:'অজানা কোড',v:other?other.v:'',c:other?other.c:''};
+    (S.extras[active]=S.extras[active]||[]).push(x);
+    r={s:x.s,t:x.t,v:x.v,c:x.c,l:active,q:0,x:1};L.list.push(r);L.map[code]=r;
+    note='এই লোকেশনের রিপোর্টে নেই';
+  }
+  var prev=S.counts[active][code]||null,n=(prev?prev[0]:0)+delta;if(n<0)n=0;
+  S.counts[active][code]=[n,Date.now()];
+  S.log.push({ts:Date.now(),l:active,s:r.s,d:delta,p:prev});
+  saveCounts();saveLog();
+  updateRow(r,true);refreshAfterChange();showLast(r,n,note||(r.x?'এই লোকেশনের রিপোর্টে নেই':''));
+  beep(!r.x&&n<=r.q);
+}
+function setCount(key,val){
+  var r=byLoc[active].map[key];if(!r)return;
+  var prev=S.counts[active][key]||null;
+  if(val===''||val==null){if(!prev)return;delete S.counts[active][key];S.log.push({ts:Date.now(),l:active,s:r.s,d:-prev[0],p:prev,m:1})}
+  else{var n=Math.max(0,parseFloat(val)||0);if(prev&&prev[0]===n)return;S.counts[active][key]=[n,Date.now()];S.log.push({ts:Date.now(),l:active,s:r.s,d:n-(prev?prev[0]:0),p:prev,m:1})}
+  saveCounts();saveLog();updateRow(r,false);refreshAfterChange();
+}
+function undo(){
+  for(var i=S.log.length-1;i>=0;i--){
+    var e=S.log[i];if(e.l!==active||e.u)continue;
+    var key=e.s.toUpperCase(),r=byLoc[active].map[key];if(!r)continue;
+    if(e.p)S.counts[active][key]=e.p;else delete S.counts[active][key];
+    e.u=1;S.log.push({ts:Date.now(),l:active,s:e.s,d:-e.d,u:1,p:null});
+    saveCounts();saveLog();updateRow(r,true);refreshAfterChange();
+    toast('বাতিল হয়েছে: '+e.s+' ('+(e.d>0?'+':'')+e.d+')');return;
+  }
+  toast('বাতিল করার মতো স্ক্যান নেই');
+}
+function focusScan(){var s=$('scan');if(!$('overlay').classList.contains('on'))s.focus()}
+
+/* ---------- dialog / toast ---------- */
+function ask(title,text,buttons){
+  $('dTitle').textContent=title;$('dText').textContent=text;var a=$('dActs');a.textContent='';
+  buttons.forEach(function(b){var el=document.createElement('button');el.className='btn '+(b.cls||'');el.textContent=b.label;el.onclick=function(){$('overlay').classList.remove('on');if(b.fn)b.fn();focusScan()};a.appendChild(el)});
+  $('overlay').classList.add('on');a.lastChild.focus();
+}
+var tT=0;function toast(m){var t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(tT);tT=setTimeout(function(){t.style.display='none'},2600)}
+
+/* ---------- import ---------- */
+function readBuf(f){return new Promise(function(res,rej){var fr=new FileReader();fr.onload=function(){res(fr.result)};fr.onerror=function(){rej(fr.error)};fr.readAsArrayBuffer(f)})}
+async function parsePdf(buf){
+  var lib=window.pdfjsLib;if(!lib)throw new Error('PDF reader লোড হয়নি');
+  lib.GlobalWorkerOptions.workerSrc='pdf.worker.min.js';
+  var doc=await lib.getDocument({data:new Uint8Array(buf)}).promise,rows=[],date='';
+  for(var p=1;p<=doc.numPages;p++){
+    var pg=await doc.getPage(p),vp=pg.getViewport({scale:1}),tc=await pg.getTextContent();
+    var items=tc.items.map(function(i){return {s:i.str,x:i.transform[4],y:vp.height-i.transform[5],w:i.width}});
+    if(p===1){var m=items.map(function(i){return i.s}).join(' ').match(/Date:\s*(\d{1,2}\/\d{1,2}\/\d{2,4})/);if(m)date=m[1]}
+    rows=rows.concat(InvParser.parsePage(items));
+    $('reportInfo').textContent='PDF পড়া হচ্ছে… পৃষ্ঠা '+p+' / '+doc.numPages;
+    pg.cleanup();
+  }
+  return {rows:rows,date:date};
+}
+function parseBook(buf,isCsv){
+  var wb=XLSX.read(new Uint8Array(buf),{type:'array'}),rows=[],one=wb.SheetNames.length===1;
+  wb.SheetNames.forEach(function(n){
+    var t=InvParser.parseTable(XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''}));
+    if(t)t.forEach(function(r){if(!r.l)r.l=(one||isCsv)?'All':n;rows.push(r)});
+  });
+  return {rows:rows,date:''};
+}
+async function onFile(f){
+  var old=$('reportInfo').textContent;
+  try{
+    $('reportInfo').textContent='ফাইল পড়া হচ্ছে…';
+    var buf=await readBuf(f),isPdf=/\.pdf$/i.test(f.name),res=isPdf?await parsePdf(buf):parseBook(buf,/\.csv$/i.test(f.name));
+    var rows=mergeRows(res.rows);
+    $('reportInfo').textContent=old;
+    if(!rows.length){ask('রিপোর্ট পড়া যায়নি','এই ফাইলে SKU, Location, Qty কলামসহ কোনো টেবিল পাওয়া যায়নি। Current Inventory Report-এর PDF বা Excel দিন।',[{label:'ঠিক আছে',cls:'primary'}]);return}
+    var tot=0,lc={},hasP=0;rows.forEach(function(r){tot+=r.q;lc[r.l]=(lc[r.l]||0)+r.q;if(r.p!=null)hasP++});
+    var txt=rows.length+' লাইন, মোট '+fmt(tot)+' পিস পাওয়া গেছে।\n'+Object.keys(lc).map(function(l){return l+': '+fmt(lc[l])+' পিস'}).join('\n')+
+      (hasP?'\n\nএই ফাইলে আগের Physical Qty আছে ('+hasP+' লাইন)। সেগুলোও ফিরিয়ে আনা হবে।':'')+'\n\nএখনকার গণনা মুছে এই রিপোর্ট দিয়ে নতুন করে শুরু হবে। আগের গণনা দরকার হলে আগে Excel ডাউনলোড করে নিন।';
+    ask('নতুন রিপোর্ট লোড করবেন?',txt,[{label:'বাতিল'},{label:'লোড করুন',cls:'primary',fn:function(){
+      loadRows(rows,{name:(res.date?'Inventory '+res.date:f.name.replace(/\.[^.]+$/,'')),loaded:Date.now()});
+    }}]);
+  }catch(e){$('reportInfo').textContent=old;ask('ফাইল পড়তে সমস্যা','ফাইলটি খোলা যায়নি ('+(e&&e.message||e)+')। অন্য ফাইল দিয়ে চেষ্টা করুন।',[{label:'ঠিক আছে',cls:'primary'}])}
+}
+function loadRows(rows,meta,keep){
+  S.rows=rows;S.meta=meta;
+  if(!keep){S.counts={};S.extras={};S.log=[];
+    rows.forEach(function(r){if(r.p!=null){(S.counts[r.l]=S.counts[r.l]||{})[r.s.toUpperCase()]=[r.p,Date.now()];delete r.p}});
+    saveRows();saveCounts();put(K.log,S.log)}
+  active='';renderAll();
+  $('last').dataset.state='';$('last').innerHTML='<div class="ttl">রিপোর্ট লোড হয়েছে। উপরে লোকেশন বেছে নিয়ে স্ক্যান শুরু করুন।</div>';
+}
+
+/* ---------- export ---------- */
+var dlP=null;function getDl(){if(!dlP)dlP=(window.claude&&window.claude.use)?window.claude.use('downloads').catch(function(){return null}):Promise.resolve(null);return dlP}
+function sheetName(n,used){var s=String(n).replace(/[\[\]:*?\/\\]/g,' ').slice(0,28)||'Sheet',b=s,i=2;while(used[s.toUpperCase()])s=b+' '+(i++);used[s.toUpperCase()]=1;return s}
+function buildBook(){
+  var wb=XLSX.utils.book_new(),used={SUMMARY:1,'SCAN LOG':1},sum=[['Location','System Qty','Physical Qty','Difference','SKU Lines','SKU Counted']];
+  var sheets=[];
+  locs.forEach(function(l){
+    var aoa=[['SKU','Title','Variation','Category','Qty','Physical Qty','Difference','Status','Last Scan','Note']],st=stats(l);
+    byLoc[l].list.forEach(function(r,i){
+      var c=S.counts[l][r.s.toUpperCase()],p=c?c[0]:null,d=r.q-(p||0),stt=stateOf(r),n=i+2;
+      aoa.push([r.s,r.t,r.v,r.c,r.q,p==null?'':p,{t:'n',f:'E'+n+'-F'+n,v:d},stt==='none'?'Not counted':stt==='ok'?'Matched':stt==='short'?'Short':'Excess',c?timeStr(c[1]):'',r.x?'Not in system report for this location':'']);
+    });
+    var last=aoa.length;
+    aoa.push(['TOTAL','','','',{t:'n',f:'SUM(E2:E'+last+')',v:st.sys},{t:'n',f:'SUM(F2:F'+last+')',v:st.phy},{t:'n',f:'SUM(G2:G'+last+')',v:st.sys-st.phy},'','','']);
+    var ws=XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols']=[{wch:14},{wch:48},{wch:10},{wch:16},{wch:9},{wch:13},{wch:11},{wch:13},{wch:16},{wch:34}];
+    ws['!autofilter']={ref:'A1:J'+last};
+    sheets.push([sheetName(l,used),ws]);
+    sum.push([l,st.sys,st.phy,st.sys-st.phy,st.n,st.sku]);
+  });
+  var sw=XLSX.utils.aoa_to_sheet([[S.meta.name||'Inventory'],['Exported',timeStr(Date.now())],[]].concat(sum));
+  sw['!cols']=[{wch:22},{wch:13},{wch:13},{wch:12},{wch:11},{wch:12}];
+  XLSX.utils.book_append_sheet(wb,sw,'Summary');
+  sheets.forEach(function(s){XLSX.utils.book_append_sheet(wb,s[1],s[0])});
+  var lg=[['Time','Place','Code','Change','Type']];
+  S.log.forEach(function(e){lg.push([timeStr(e.ts),e.l,e.s,e.d,e.u?'Undo':e.m?'Manual':'Scan'])});
+  var lw=XLSX.utils.aoa_to_sheet(lg);lw['!cols']=[{wch:16},{wch:18},{wch:14},{wch:9},{wch:9}];
+  XLSX.utils.book_append_sheet(wb,lw,'Scan Log');
+  return wb;
+}
+async function exportXlsx(){
+  try{
+    var data=XLSX.write(buildBook(),{bookType:'xlsx',type:'array'});
+    var d=new Date(),p=function(n){return (n<10?'0':'')+n};
+    var name='Stock Count '+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+p(d.getMinutes())+'.xlsx';
+    var blob=new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    var dl=await getDl();
+    if(dl){try{await dl.save({filename:name,data:blob})}catch(e1){if(e1&&/declin|cancel|denied/i.test(String(e1.code||e1.message||'')))throw e1;await dl.save({filename:name,data:new Uint8Array(data)})}toast('Excel ফাইল তৈরি হয়েছে');}
+    else{var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();toast('Excel ফাইল ডাউনলোড হচ্ছে');}
+  }catch(e){toast('ডাউনলোড হয়নি। আবার চেষ্টা করুন।')}
+}
+
+/* ---------- events ---------- */
+$('scan').addEventListener('keydown',function(e){if(e.key==='Enter'||e.key==='Tab'){if(this.value.trim()){e.preventDefault();var v=this.value;this.value='';addCount(v,stepVal(),false)}else if(e.key==='Enter')e.preventDefault()}});
+document.addEventListener('keydown',function(e){
+  var t=e.target,tag=t&&t.tagName;if($('overlay').classList.contains('on'))return;
+  if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA'||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.key.length===1&&e.key!==' ')$('scan').focus();
+});
+$('tabs').addEventListener('click',function(e){var b=e.target.closest('.tab');if(!b)return;active=locs[+b.dataset.i];renderTabs();renderTable();renderTiles();renderRecent();focusScan()});
+$('tools').addEventListener('click',function(e){var b=e.target.closest('.chip');if(!b)return;filter=b.dataset.f;[].forEach.call(document.querySelectorAll('.chip'),function(c){c.setAttribute('aria-pressed',c===b)});applyFilter();focusScan()});
+$('search').addEventListener('input',applyFilter);
+$('tbody').addEventListener('change',function(e){var i=e.target;if(i.classList&&i.classList.contains('phys'))setCount(i.dataset.k,i.value)});
+$('tbody').addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.classList.contains('phys')){e.target.blur();focusScan()}});
+$('btnUndo').onclick=function(){undo();focusScan()};
+$('btnReset').onclick=function(){ask('গণনা মুছবেন?','"'+active+'" লোকেশনের সব Physical Qty মুছে যাবে। এটা আর ফেরানো যাবে না।',[{label:'বাতিল'},{label:'মুছে ফেলুন',cls:'danger',fn:function(){S.counts[active]={};S.extras[active]=[];S.log=S.log.filter(function(e){return e.l!==active});saveCounts();saveLog();renderAll()}}])};
+$('btnUpload').onclick=function(){$('file').click()};
+$('file').addEventListener('change',function(){var f=this.files[0];this.value='';if(f)onFile(f)});
+$('btnExport').onclick=exportXlsx;
+$('step').addEventListener('change',focusScan);
+
+/* ---------- start ---------- */
+(async function(){
+  getDl();
+  var saved=get(K.rows);
+  if(saved&&saved.rows&&saved.rows.length){
+    S.rows=saved.rows;S.meta=saved.meta||{};var c=get(K.counts)||{};S.counts=c.counts||{};S.extras=c.extras||{};S.log=get(K.log)||[];
+    renderAll();
+  }else{
+    try{var r=await fetch('inventory.json');var rows=await r.json();loadRows(mergeRows(rows),{name:'Inventory 03/12/2026',loaded:Date.now()})}
+    catch(e){$('reportInfo').textContent='কোনো রিপোর্ট লোড নেই। Inventory রিপোর্ট আপলোড করুন।'}
+  }
+  focusScan();
+})();
+})();
+</script>
+</body>
+</html>
