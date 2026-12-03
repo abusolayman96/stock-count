@@ -142,6 +142,7 @@ input.phys{width:74px;text-align:right;font-family:var(--mono);font-weight:600;p
       <input id="step" type="number" min="1" value="1">
       <button class="btn small" id="btnUndo">শেষ স্ক্যান বাতিল</button>
       <button class="btn small danger" id="btnReset">এই লোকেশনের গণনা মুছুন</button>
+      <button class="btn small primary" id="btnDone">Count শেষ</button>
     </div>
   </div>
   <div>
@@ -256,7 +257,8 @@ function buildIndex(){
   });
   if(locs.indexOf(active)<0)active=locs[0]||'';
 }
-function phys(l,key){var c=S.counts[l]&&S.counts[l][key];return c?c[0]:null}
+function isDone(l){return !!(S.meta.done&&S.meta.done[l])}
+function phys(l,key){var c=S.counts[l]&&S.counts[l][key];return c?c[0]:(isDone(l)?0:null)}
 function stateOf(r){var p=phys(r.l,r.s.toUpperCase());if(p==null)return 'none';var d=r.q-p;return d===0?'ok':d>0?'short':'over'}
 function stats(l){
   var o={sys:0,phy:0,sku:0,n:0,sysA:0,phyA:0};
@@ -273,12 +275,12 @@ function renderTabs(){
   var h='';
   locs.forEach(function(l,i){
     var st=stats(l),pc=st.sys>0?Math.min(100,Math.round(st.phy/st.sys*100)):0;
-    h+='<button class="tab" role="tab" id="tab'+i+'" data-i="'+i+'" aria-selected="'+(l===active)+'"><b>'+esc(l)+'</b><span class="mono">'+fmt(st.phy)+' / '+fmt(st.sys)+' পিস</span><div class="bar"><i style="width:'+pc+'%"></i></div></button>';
+    h+='<button class="tab" role="tab" id="tab'+i+'" data-i="'+i+'" aria-selected="'+(l===active)+'"><b>'+esc(l)+'</b><span class="mono">'+fmt(st.phy)+' / '+fmt(st.sys)+' পিস'+(isDone(l)?' · শেষ':'')+'</span><div class="bar"><i style="width:'+pc+'%"></i></div></button>';
   });
   $('tabs').innerHTML=h;
 }
 function rowHtml(r){
-  var key=r.s.toUpperCase(),c=S.counts[r.l][key],p=c?c[0]:null,st=stateOf(r),d=r.q-(p||0),u=r.u||0;
+  var key=r.s.toUpperCase(),c=S.counts[r.l][key],p=phys(r.l,key),st=stateOf(r),d=r.q-(p||0),u=r.u||0;
   return '<td class="sku">'+esc(r.s)+(r.x?'<span class="tag" title="এই লোকেশনের রিপোর্টে এই কোড ছিল না">রিপোর্টে নেই</span>':'')+'</td><td class="ttl">'+esc(r.t)+'</td><td>'+esc(r.v)+'</td><td>'+esc(r.c)+'</td>'+
     '<td class="n">'+fmt(r.q)+'</td><td class="n">'+fmt(u)+'</td><td class="n">'+fmt(r.q*u)+'</td><td class="n"><input class="phys" type="number" min="0" aria-label="Physical Qty '+esc(r.s)+'" data-k="'+esc(key)+'" value="'+(p==null?'':p)+'" placeholder="0"></td>'+
     '<td class="n diff">'+fmt(d)+'</td><td class="n diff">'+fmt(d*u)+'</td><td>'+pill(st,d)+'</td><td class="time">'+(c?timeStr(c[1]):'')+'</td>';
@@ -313,7 +315,8 @@ function renderTiles(){
   var st=stats(active);
   $('tSys').textContent=fmt(st.sys);$('tPhy').textContent=fmt(st.phy);$('tDiff').textContent=fmt(st.sys-st.phy);
   $('tSysA').textContent='৳ '+fmt(st.sysA);$('tPhyA').textContent='৳ '+fmt(st.phyA);$('tDiffA').textContent='৳ '+fmt(st.sysA-st.phyA);$('tSku').textContent=st.sku+' / '+st.n;
-  $('scanLabel').textContent='বারকোড স্ক্যান করুন · লোকেশন: '+active;
+  $('scanLabel').textContent='বারকোড স্ক্যান করুন · লোকেশন: '+active+(isDone(active)?' · গণনা শেষ করা হয়েছে':'');
+  $('btnDone').textContent=isDone(active)?'গণনা আবার চালু করুন':'Count শেষ';
 }
 function renderRecent(){
   var a=S.log.filter(function(e){return e.l===active}).slice(-6).reverse().map(function(e){return e.s+(e.d>0?' +':' ')+e.d});
@@ -530,12 +533,12 @@ function loadRows(rows,meta,keep){
 var dlP=null;function getDl(){if(!dlP)dlP=(window.claude&&window.claude.use)?window.claude.use('downloads').catch(function(){return null}):Promise.resolve(null);return dlP}
 function sheetName(n,used){var s=String(n).replace(/[\[\]:*?\/\\]/g,' ').slice(0,28)||'Sheet',b=s,i=2;while(used[s.toUpperCase()])s=b+' '+(i++);used[s.toUpperCase()]=1;return s}
 function buildBook(){
-  var wb=XLSX.utils.book_new(),used={SUMMARY:1,'SCAN LOG':1,'CATEGORY REPORT':1,'ITEM REPORT':1,'DIFFERENCE REPORT':1},sum=[['Location','System Qty','System Amount','Physical Qty','Physical Amount','Difference','Difference Amount','SKU Lines','SKU Counted']];
+  var wb=XLSX.utils.book_new(),used={SUMMARY:1,'SCAN LOG':1,'CATEGORY REPORT':1,'ITEM REPORT':1,'DIFFERENCE REPORT':1},sum=[['Location','System Qty','System Amount','Physical Qty','Physical Amount','Difference','Difference Amount','SKU Lines','SKU Counted','Count Finished']];
   var sheets=[];
   locs.forEach(function(l){
     var aoa=[['SKU','Title','Variation','Category','Qty','Price','Total Amount','Physical Qty','Physical Amount','Difference','Difference Amount','Status','Last Scan','Note']],st=stats(l);
     byLoc[l].list.forEach(function(r,i){
-      var c=S.counts[l][r.s.toUpperCase()],p=c?c[0]:null,d=r.q-(p||0),stt=stateOf(r),n=i+2,u=r.u||0;
+      var c=S.counts[l][r.s.toUpperCase()],p=phys(l,r.s.toUpperCase()),d=r.q-(p||0),stt=stateOf(r),n=i+2,u=r.u||0;
       aoa.push([r.s,r.t,r.v,r.c,r.q,u,{t:'n',f:'E'+n+'*F'+n,v:r.q*u},p==null?'':p,{t:'n',f:'H'+n+'*F'+n,v:(p||0)*u},{t:'n',f:'E'+n+'-H'+n,v:d},{t:'n',f:'G'+n+'-I'+n,v:d*u},stt==='none'?'Not counted':stt==='ok'?'Matched':stt==='short'?'Short':'Excess',c?timeStr(c[1]):'',r.x?'Not in system report for this location':'']);
     });
     var last=aoa.length,sm=function(col,v){return {t:'n',f:'SUM('+col+'2:'+col+last+')',v:v}};
@@ -544,7 +547,7 @@ function buildBook(){
     ws['!cols']=[{wch:14},{wch:48},{wch:10},{wch:16},{wch:9},{wch:9},{wch:13},{wch:13},{wch:15},{wch:11},{wch:17},{wch:13},{wch:16},{wch:34}];
     ws['!autofilter']={ref:'A1:N'+last};
     sheets.push([sheetName(l,used),ws]);
-    sum.push([l,st.sys,st.sysA,st.phy,st.phyA,st.sys-st.phy,st.sysA-st.phyA,st.n,st.sku]);
+    sum.push([l,st.sys,st.sysA,st.phy,st.phyA,st.sys-st.phy,st.sysA-st.phyA,st.n,st.sku,isDone(l)?'Yes':'No']);
   });
   var sw=XLSX.utils.aoa_to_sheet([[S.meta.name||'Inventory'],['Exported',timeStr(Date.now())],[]].concat(sum));
   sw['!cols']=[{wch:22},{wch:13},{wch:15},{wch:13},{wch:15},{wch:12},{wch:17},{wch:11},{wch:12}];
@@ -595,6 +598,12 @@ $('tbody').addEventListener('change',function(e){var i=e.target;if(i.classList&&
 $('tbody').addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.classList.contains('phys')){e.target.blur();focusScan()}});
 $('btnUndo').onclick=function(){undo();focusScan()};
 $('btnReset').onclick=function(){ask('গণনা মুছবেন?','"'+active+'" লোকেশনের সব Physical Qty মুছে যাবে। এটা আর ফেরানো যাবে না।',[{label:'বাতিল'},{label:'মুছে ফেলুন',cls:'danger',fn:function(){S.counts[active]={};S.extras[active]=[];S.log=S.log.filter(function(e){return e.l!==active});saveCounts();saveLog();renderAll()}}])};
+$('btnDone').onclick=function(){
+  var l=active,set=function(v){S.meta.done=S.meta.done||{};S.meta.done[l]=v;saveRows();renderAll();snapSoon()};
+  if(isDone(l)){set(false);toast('"'+l+'" এর গণনা আবার চালু হয়েছে');return}
+  var st=stats(l),left=st.n-st.sku;
+  ask('"'+l+'" এর Count শেষ করবেন?',left+' টি পণ্য এখনও স্ক্যান হয়নি। Count শেষ করলে সেগুলোর Physical Qty ০ ধরা হবে, আর পুরো Qty গরমিল (কম) হিসেবে Difference রিপোর্টে উঠবে।\n\nভুল হলে পরে "গণনা আবার চালু করুন" চেপে ফেরানো যাবে।',[{label:'বাতিল'},{label:'Count শেষ করুন',cls:'primary',fn:function(){set(true);toast('"'+l+'" এর Count শেষ হয়েছে')}}]);
+};
 $('btnUpload').onclick=function(){$('file').click()};
 $('file').addEventListener('change',function(){var f=this.files[0];this.value='';if(f)onFile(f)});
 $('btnExport').onclick=function(){exportXlsx()};
