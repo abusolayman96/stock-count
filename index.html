@@ -161,8 +161,8 @@ input.phys{width:74px;text-align:right;font-family:var(--mono);font-weight:600;p
 <div id="tools">
   <div class="views">
     <button class="vbtn" data-v="list" aria-pressed="true">পণ্য তালিকা</button>
-    <button class="vbtn" data-v="cat" aria-pressed="false">Category রিপোর্ট</button>
-    <button class="vbtn" data-v="hist" aria-pressed="false">পুরোনো রিপোর্ট</button>
+    <button class="vbtn" data-v="cat" aria-pressed="false">রিপোর্ট</button>
+    <button class="vbtn" data-v="hist" aria-pressed="false">Inventory তালিকা</button>
   </div>
   <button class="chip" data-f="all" aria-pressed="true">সব</button>
   <button class="chip" data-f="none" aria-pressed="false">গোনা হয়নি</button>
@@ -185,26 +185,28 @@ input.phys{width:74px;text-align:right;font-family:var(--mono);font-weight:600;p
 
 <div id="catView" class="pane" hidden>
   <div class="panehead">
-    <label for="catScope">Category অনুযায়ী রিপোর্ট</label>
-    <select id="catScope"><option value="loc">শুধু এই লোকেশন</option><option value="all">সব লোকেশন একসাথে</option></select>
-    <span>Amount = Qty × Price</span>
+    <label for="repType">রিপোর্ট</label>
+    <select id="repType"><option value="item">Item wise (পণ্য অনুযায়ী)</option><option value="cat">Category wise</option><option value="diff">Difference wise (গরমিল)</option></select>
+    <select id="catScope" aria-label="লোকেশন"><option value="loc">শুধু এই লোকেশন</option><option value="all">সব লোকেশন একসাথে</option></select>
+    <label id="repUncL" hidden><input type="checkbox" id="repUnc"> গোনা হয়নি এমন পণ্যও দেখাও</label>
+    <span id="repNote"></span>
   </div>
   <table>
-    <thead><tr><th>Category</th><th class="n">লাইন</th><th class="n">Qty</th><th class="n">Total Amount</th><th class="n">Physical Qty</th><th class="n">Physical Amount</th><th class="n">Difference</th><th class="n">Diff. Amount</th></tr></thead>
+    <thead id="repHead"></thead>
     <tbody id="catBody"></tbody>
   </table>
 </div>
 
 <div id="histView" class="pane" hidden>
   <div class="panehead">
-    <span>নতুন রিপোর্ট আপলোড করলে আগের রিপোর্ট ও গণনা এখানে তারিখসহ সেভ থাকে (এই ব্রাউজারে)।</span>
+    <span>প্রতিটা Inventory আলাদা করে তারিখ ও সময়সহ এখানে সেভ থাকে (এই ব্রাউজারে)। পুরোনোটা খুলে আবার স্ক্যান করে গণনা চালানো যায়।</span>
     <button class="btn small" id="btnSnap">এখনকার গণনা এখনই সেভ করুন</button>
   </div>
   <table>
-    <thead><tr><th>সেভের তারিখ</th><th>রিপোর্ট</th><th class="n">লাইন</th><th class="n">System Qty</th><th class="n">Physical Qty</th><th class="n">Difference</th><th class="n">Diff. Amount</th><th></th></tr></thead>
+    <thead><tr><th>শুরু</th><th>শেষ সেভ</th><th>Inventory</th><th class="n">লাইন</th><th class="n">System Qty</th><th class="n">Physical Qty</th><th class="n">Difference</th><th class="n">Diff. Amount</th><th></th></tr></thead>
     <tbody id="histBody"></tbody>
   </table>
-  <div id="histEmpty" style="padding:28px;text-align:center;color:var(--muted)" hidden>এখনও কোনো পুরোনো রিপোর্ট সেভ হয়নি।</div>
+  <div id="histEmpty" style="padding:28px;text-align:center;color:var(--muted)" hidden>এখনও কোনো Inventory সেভ হয়নি।</div>
 </div>
 
 <div id="overlay"><div id="dialog" role="dialog" aria-modal="true"><h2 id="dTitle"></h2><p id="dText"></p><div class="acts" id="dActs"></div></div></div>
@@ -326,12 +328,48 @@ function catData(ls){
   out.sort(function(a,b){return a.c<b.c?-1:a.c>b.c?1:0});return out;
 }
 function dcls(d){return d>0?' short':d<0?' over':''}
+function itemData(ls){
+  var m={},out=[];
+  ls.forEach(function(l){((byLoc[l]||{}).list||[]).forEach(function(r){
+    var k=r.s.toUpperCase(),o=m[k];if(!o){o=m[k]={s:r.s,t:r.t,v:r.v,c:r.c,u:r.u||0,q:0,p:0};out.push(o)}
+    if(!o.u&&r.u)o.u=r.u;o.q+=r.q;o.p+=phys(l,k)||0;
+  })});return out;
+}
+function diffData(ls,unc){
+  var out=[];
+  ls.forEach(function(l){((byLoc[l]||{}).list||[]).forEach(function(r){
+    var p=phys(l,r.s.toUpperCase());if(p==null&&!unc)return;var d=r.q-(p||0);if(!d)return;
+    out.push({l:l,s:r.s,t:r.t,v:r.v,c:r.c,u:r.u||0,q:r.q,p:p||0,d:d,counted:p!=null});
+  })});
+  out.sort(function(a,b){return (a.d>0)!==(b.d>0)?(a.d>0?-1:1):Math.abs(b.d*b.u)-Math.abs(a.d*a.u)||Math.abs(b.d)-Math.abs(a.d)});return out;
+}
+function td(v,c){return '<td class="n'+(c||'')+'">'+v+'</td>'}
 function renderCat(){
-  var data=catData($('catScope').value==='all'?locs:[active]),t={n:0,q:0,a:0,p:0,pa:0},h='';
-  data.forEach(function(o){t.n+=o.n;t.q+=o.q;t.a+=o.a;t.p+=o.p;t.pa+=o.pa;
-    h+='<tr><td>'+esc(o.c)+'</td><td class="n">'+o.n+'</td><td class="n">'+fmt(o.q)+'</td><td class="n">'+fmt(o.a)+'</td><td class="n">'+fmt(o.p)+'</td><td class="n">'+fmt(o.pa)+'</td><td class="n'+dcls(o.q-o.p)+'">'+fmt(o.q-o.p)+'</td><td class="n'+dcls(o.q-o.p)+'">'+fmt(o.a-o.pa)+'</td></tr>'});
-  h+='<tr class="total"><td>মোট</td><td class="n">'+t.n+'</td><td class="n">'+fmt(t.q)+'</td><td class="n">'+fmt(t.a)+'</td><td class="n">'+fmt(t.p)+'</td><td class="n">'+fmt(t.pa)+'</td><td class="n">'+fmt(t.q-t.p)+'</td><td class="n">'+fmt(t.a-t.pa)+'</td></tr>';
-  $('catBody').innerHTML=h;
+  var type=$('repType').value,all=$('catScope').value==='all',ls=all?locs:[active],h='',hd='';
+  $('repUncL').hidden=type!=='diff';$('repNote').textContent=(all?'সব লোকেশন':active)+' · Amount = Qty × Price';
+  if(type==='cat'){
+    var t={n:0,q:0,a:0,p:0,pa:0};
+    hd='<tr><th>Category</th><th class="n">লাইন</th><th class="n">Qty</th><th class="n">Total Amount</th><th class="n">Physical Qty</th><th class="n">Physical Amount</th><th class="n">Difference</th><th class="n">Diff. Amount</th></tr>';
+    catData(ls).forEach(function(o){t.n+=o.n;t.q+=o.q;t.a+=o.a;t.p+=o.p;t.pa+=o.pa;
+      h+='<tr><td>'+esc(o.c)+'</td>'+td(o.n)+td(fmt(o.q))+td(fmt(o.a))+td(fmt(o.p))+td(fmt(o.pa))+td(fmt(o.q-o.p),dcls(o.q-o.p))+td(fmt(o.a-o.pa),dcls(o.q-o.p))+'</tr>'});
+    h+='<tr class="total"><td>মোট</td>'+td(t.n)+td(fmt(t.q))+td(fmt(t.a))+td(fmt(t.p))+td(fmt(t.pa))+td(fmt(t.q-t.p))+td(fmt(t.a-t.pa))+'</tr>';
+  }else if(type==='item'){
+    var T={q:0,a:0,p:0,pa:0},d=itemData(ls);
+    hd='<tr><th>SKU</th><th>Title</th><th>Size</th><th>Category</th><th class="n">Qty</th><th class="n">Price</th><th class="n">Total Amount</th><th class="n">Physical Qty</th><th class="n">Physical Amount</th><th class="n">Difference</th><th class="n">Diff. Amount</th></tr>';
+    d.forEach(function(o){var df=o.q-o.p;T.q+=o.q;T.a+=o.q*o.u;T.p+=o.p;T.pa+=o.p*o.u;
+      h+='<tr><td class="sku">'+esc(o.s)+'</td><td class="ttl">'+esc(o.t)+'</td><td>'+esc(o.v)+'</td><td>'+esc(o.c)+'</td>'+td(fmt(o.q))+td(fmt(o.u))+td(fmt(o.q*o.u))+td(fmt(o.p))+td(fmt(o.p*o.u))+td(fmt(df),dcls(df))+td(fmt(df*o.u),dcls(df))+'</tr>'});
+    h='<tr class="total"><td>মোট</td><td>'+d.length+' টি পণ্য</td><td></td><td></td>'+td(fmt(T.q))+td('')+td(fmt(T.a))+td(fmt(T.p))+td(fmt(T.pa))+td(fmt(T.q-T.p))+td(fmt(T.a-T.pa))+'</tr>'+h;
+  }else{
+    var dd=diffData(ls,$('repUnc').checked),sh={n:0,q:0,a:0},ov={n:0,q:0,a:0};
+    hd='<tr><th>Location</th><th>SKU</th><th>Title</th><th>Size</th><th>Category</th><th class="n">Qty</th><th class="n">Physical Qty</th><th class="n">Difference</th><th class="n">Diff. Amount</th><th>অবস্থা</th></tr>';
+    dd.forEach(function(o){var g=o.d>0?sh:ov;g.n++;g.q+=o.d;g.a+=o.d*o.u;
+      h+='<tr><td>'+esc(o.l)+'</td><td class="sku">'+esc(o.s)+'</td><td class="ttl">'+esc(o.t)+'</td><td>'+esc(o.v)+'</td><td>'+esc(o.c)+'</td>'+td(fmt(o.q))+td(o.counted?fmt(o.p):'—')+td(fmt(o.d),dcls(o.d))+td(fmt(o.d*o.u),dcls(o.d))+'<td>'+(o.counted?pill(o.d>0?'short':'over',o.d):pill('none'))+'</td></tr>'});
+    h='<tr class="total"><td colspan="5">মোট কম (Short): '+sh.n+' টি পণ্য</td>'+td('')+td('')+td(fmt(sh.q),' short')+td(fmt(sh.a),' short')+'<td></td></tr>'+
+      '<tr class="total"><td colspan="5">মোট বেশি (Excess): '+ov.n+' টি পণ্য</td>'+td('')+td('')+td(fmt(ov.q),' over')+td(fmt(ov.a),' over')+'<td></td></tr>'+
+      '<tr class="total"><td colspan="5">নিট গরমিল</td>'+td('')+td('')+td(fmt(sh.q+ov.q))+td(fmt(sh.a+ov.a))+'<td></td></tr>'+
+      (dd.length?h:'<tr><td colspan="10" style="text-align:center;color:var(--muted);padding:24px">গোনা পণ্যের মধ্যে কোনো গরমিল নেই।</td></tr>');
+  }
+  $('repHead').innerHTML=hd;$('catBody').innerHTML=h;
 }
 function setView(v){
   view=v;[].forEach.call(document.querySelectorAll('.vbtn'),function(b){b.setAttribute('aria-pressed',b.dataset.v===v)});
@@ -361,8 +399,8 @@ function renderHist(){
     if(list===null){$('histBody').innerHTML='';$('histEmpty').hidden=false;$('histEmpty').textContent='এই ব্রাউজারে পুরোনো রিপোর্ট সেভ করা যাচ্ছে না। প্রতিবার Excel ডাউনলোড করে রাখুন।';return}
     if(!Array.isArray(list))list=[];list.sort(function(a,b){return b.savedAt-a.savedAt});histCache=list;
     var h='';list.forEach(function(r,i){var m=r.sum||{},cur=r.id===S.meta.id;
-      h+='<tr><td class="mono">'+dateStr(r.savedAt)+'</td><td>'+esc(r.name)+(cur?' <span class="tag">এখন চলছে</span>':'')+'</td><td class="n">'+(m.lines||0)+'</td><td class="n">'+fmt(m.sys||0)+'</td><td class="n">'+fmt(m.phy||0)+'</td><td class="n">'+fmt((m.sys||0)-(m.phy||0))+'</td><td class="n">'+fmt((m.sysA||0)-(m.phyA||0))+'</td>'+
-        '<td class="acts"><button class="btn small" data-a="xl" data-i="'+i+'">Excel</button>'+(cur?'':'<button class="btn small" data-a="open" data-i="'+i+'">খুলুন</button><button class="btn small danger" data-a="del" data-i="'+i+'">মুছুন</button>')+'</td></tr>'});
+      h+='<tr><td class="mono">'+dateStr((r.meta&&r.meta.loaded)||r.savedAt)+'</td><td class="mono">'+dateStr(r.savedAt)+'</td><td>'+esc(r.name)+(cur?' <span class="tag">এখন চলছে</span>':'')+'</td><td class="n">'+(m.lines||0)+'</td><td class="n">'+fmt(m.sys||0)+'</td><td class="n">'+fmt(m.phy||0)+'</td><td class="n">'+fmt((m.sys||0)-(m.phy||0))+'</td><td class="n">'+fmt((m.sysA||0)-(m.phyA||0))+'</td>'+
+        '<td class="acts"><button class="btn small" data-a="xl" data-i="'+i+'">Excel</button>'+(cur?'':'<button class="btn small" data-a="open" data-i="'+i+'">খুলে গণনা করুন</button><button class="btn small danger" data-a="del" data-i="'+i+'">মুছুন</button>')+'</td></tr>'});
     $('histBody').innerHTML=h;$('histEmpty').hidden=list.length>0;
   });
 }
@@ -370,7 +408,7 @@ function withSession(rec,fn){var keep=S,ka=active;S={meta:rec.meta||{name:rec.na
 function openSession(rec){
   archiveCurrent().then(function(){
     S={meta:rec.meta||{name:rec.name,id:rec.id},rows:rec.rows,counts:rec.counts||{},extras:rec.extras||{},log:rec.log||[]};S.meta.id=rec.id;
-    saveRows();saveCounts();put(K.log,S.log);active='';renderAll();setView('list');toast('পুরোনো রিপোর্ট খোলা হয়েছে: '+rec.name);
+    saveRows();saveCounts();put(K.log,S.log);active='';renderAll();setView('list');toast('খোলা হয়েছে: '+rec.name+'। এখন স্ক্যান করে গণনা চালাতে পারেন।');
   });
 }
 
@@ -453,6 +491,7 @@ async function parsePdf(buf){
 function parseBook(buf,isCsv){
   var wb=XLSX.read(new Uint8Array(buf),{type:'array'}),rows=[],one=wb.SheetNames.length===1;
   wb.SheetNames.forEach(function(n){
+    if(/^(summary|category report|item report|difference report|scan log)$/i.test(n))return;
     var t=InvParser.parseTable(XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''}));
     if(t)t.forEach(function(r){if(!r.l)r.l=(one||isCsv)?'All':n;rows.push(r)});
   });
@@ -468,11 +507,11 @@ async function onFile(f){
     if(!rows.length){ask('রিপোর্ট পড়া যায়নি','এই ফাইলে SKU, Location, Qty কলামসহ কোনো টেবিল পাওয়া যায়নি। Current Inventory Report-এর PDF বা Excel দিন।',[{label:'ঠিক আছে',cls:'primary'}]);return}
     var tot=0,lc={},hasP=0;rows.forEach(function(r){tot+=r.q;lc[r.l]=(lc[r.l]||0)+r.q;if(r.p!=null)hasP++});
     var txt=rows.length+' লাইন, মোট '+fmt(tot)+' পিস পাওয়া গেছে।\n'+Object.keys(lc).map(function(l){return l+': '+fmt(lc[l])+' পিস'}).join('\n')+
-      (hasP?'\n\nএই ফাইলে আগের Physical Qty আছে ('+hasP+' লাইন)। সেগুলোও ফিরিয়ে আনা হবে।':'')+'\n\nএখনকার রিপোর্ট ও গণনা "পুরোনো রিপোর্ট"-এ তারিখসহ সেভ থাকবে, তারপর এই নতুন রিপোর্ট দিয়ে গণনা শুরু হবে।';
+      (hasP?'\n\nএই ফাইলে আগের Physical Qty আছে ('+hasP+' লাইন)। সেগুলোও ফিরিয়ে আনা হবে।':'')+'\n\nএখনকার রিপোর্ট ও গণনা "Inventory তালিকা"-তে আলাদা করে তারিখ ও সময়সহ সেভ থাকবে, তারপর এই নতুন রিপোর্ট দিয়ে গণনা শুরু হবে।';
     ask('নতুন রিপোর্ট লোড করবেন?',txt,[{label:'বাতিল'},{label:'লোড করুন',cls:'primary',fn:function(){
       var meta={name:(res.date?'Inventory '+res.date:f.name.replace(/\.[^.]+$/,'')),loaded:Date.now()};
       archiveCurrent().then(function(ok){
-        if(ok){loadRows(rows,meta);toast('আগের রিপোর্ট সেভ হয়েছে, নতুন রিপোর্ট লোড হয়েছে');return}
+        if(ok){loadRows(rows,meta);archiveCurrent();toast('আগের রিপোর্ট সেভ হয়েছে, নতুন রিপোর্ট লোড হয়েছে');return}
         ask('আগের রিপোর্ট সেভ হয়নি','এই ব্রাউজারে আগের রিপোর্ট সেভ করা গেল না। আগে "Excel ডাউনলোড" করে নিন, তারপর আবার আপলোড করুন।',[{label:'বাতিল',cls:'primary'},{label:'তবুও লোড করুন',cls:'danger',fn:function(){loadRows(rows,meta)}}]);
       });
     }}]);
@@ -491,7 +530,7 @@ function loadRows(rows,meta,keep){
 var dlP=null;function getDl(){if(!dlP)dlP=(window.claude&&window.claude.use)?window.claude.use('downloads').catch(function(){return null}):Promise.resolve(null);return dlP}
 function sheetName(n,used){var s=String(n).replace(/[\[\]:*?\/\\]/g,' ').slice(0,28)||'Sheet',b=s,i=2;while(used[s.toUpperCase()])s=b+' '+(i++);used[s.toUpperCase()]=1;return s}
 function buildBook(){
-  var wb=XLSX.utils.book_new(),used={SUMMARY:1,'SCAN LOG':1,'CATEGORY REPORT':1},sum=[['Location','System Qty','System Amount','Physical Qty','Physical Amount','Difference','Difference Amount','SKU Lines','SKU Counted']];
+  var wb=XLSX.utils.book_new(),used={SUMMARY:1,'SCAN LOG':1,'CATEGORY REPORT':1,'ITEM REPORT':1,'DIFFERENCE REPORT':1},sum=[['Location','System Qty','System Amount','Physical Qty','Physical Amount','Difference','Difference Amount','SKU Lines','SKU Counted']];
   var sheets=[];
   locs.forEach(function(l){
     var aoa=[['SKU','Title','Variation','Category','Qty','Price','Total Amount','Physical Qty','Physical Amount','Difference','Difference Amount','Status','Last Scan','Note']],st=stats(l);
@@ -515,6 +554,14 @@ function buildBook(){
   addCat('All Locations',locs);locs.forEach(function(l){addCat(l,[l])});
   var cw=XLSX.utils.aoa_to_sheet(cr);cw['!cols']=[{wch:18},{wch:20},{wch:8},{wch:12},{wch:15},{wch:15},{wch:16},{wch:12},{wch:17}];
   XLSX.utils.book_append_sheet(wb,cw,'Category Report');
+  var ir=[['SKU','Title','Variation','Category','Qty','Price','Total Amount','Physical Qty','Physical Amount','Difference','Difference Amount']];
+  itemData(locs).forEach(function(o){ir.push([o.s,o.t,o.v,o.c,o.q,o.u,o.q*o.u,o.p,o.p*o.u,o.q-o.p,(o.q-o.p)*o.u])});
+  var iw=XLSX.utils.aoa_to_sheet(ir);iw['!cols']=[{wch:14},{wch:48},{wch:10},{wch:16},{wch:9},{wch:9},{wch:13},{wch:13},{wch:15},{wch:11},{wch:17}];iw['!autofilter']={ref:'A1:K'+ir.length};
+  XLSX.utils.book_append_sheet(wb,iw,'Item Report');
+  var dr=[['Location','SKU','Title','Variation','Category','Qty','Physical Qty','Difference','Price','Difference Amount','Status']];
+  diffData(locs,false).forEach(function(o){dr.push([o.l,o.s,o.t,o.v,o.c,o.q,o.p,o.d,o.u,o.d*o.u,o.d>0?'Short':'Excess'])});
+  var dw=XLSX.utils.aoa_to_sheet(dr);dw['!cols']=[{wch:16},{wch:14},{wch:48},{wch:10},{wch:16},{wch:9},{wch:13},{wch:11},{wch:9},{wch:17},{wch:10}];dw['!autofilter']={ref:'A1:K'+dr.length};
+  XLSX.utils.book_append_sheet(wb,dw,'Difference Report');
   sheets.forEach(function(s){XLSX.utils.book_append_sheet(wb,s[1],s[0])});
   var lg=[['Time','Place','Code','Change','Type']];
   S.log.forEach(function(e){lg.push([timeStr(e.ts),e.l,e.s,e.d,e.r?'Undo':e.u?(e.m?'Manual (cancelled)':'Scan (cancelled)'):e.m?'Manual':'Scan'])});
@@ -553,12 +600,12 @@ $('file').addEventListener('change',function(){var f=this.files[0];this.value=''
 $('btnExport').onclick=function(){exportXlsx()};
 window.__invBook=function(){return XLSX.write(buildBook(),{bookType:'xlsx',type:'base64'})};
 document.querySelector('.views').addEventListener('click',function(e){var b=e.target.closest('.vbtn');if(b){setView(b.dataset.v);focusScan()}});
-$('catScope').addEventListener('change',renderCat);
+$('catScope').addEventListener('change',renderCat);$('repType').addEventListener('change',renderCat);$('repUnc').addEventListener('change',renderCat);
 $('btnSnap').onclick=function(){archiveCurrent().then(function(ok){toast(ok?'এখনকার গণনা সেভ হয়েছে':'সেভ করা যায়নি। Excel ডাউনলোড করে রাখুন।');renderHist()})};
 $('histBody').addEventListener('click',function(e){
   var b=e.target.closest('button');if(!b)return;var rec=histCache[+b.dataset.i];if(!rec)return;
   if(b.dataset.a==='xl')exportXlsx(rec);
-  if(b.dataset.a==='open')ask('পুরোনো রিপোর্ট খুলবেন?','"'+rec.name+'" ('+dateStr(rec.savedAt)+') আবার খোলা হবে। এখনকার গণনা আগে সেভ হয়ে থাকবে।',[{label:'বাতিল'},{label:'খুলুন',cls:'primary',fn:function(){openSession(rec)}}]);
+  if(b.dataset.a==='open')ask('এই Inventory খুলবেন?','"'+rec.name+'" ('+dateStr(rec.savedAt)+') খুলে আবার স্ক্যান করে গণনা চালাতে পারবেন। এখনকার গণনা তালিকায় আলাদা করে সেভ থাকবে।',[{label:'বাতিল'},{label:'খুলুন',cls:'primary',fn:function(){openSession(rec)}}]);
   if(b.dataset.a==='del')ask('মুছে ফেলবেন?','"'+rec.name+'" ('+dateStr(rec.savedAt)+') স্থায়ীভাবে মুছে যাবে।',[{label:'বাতিল'},{label:'মুছে ফেলুন',cls:'danger',fn:function(){dbDo('readwrite',function(st){return st.delete(rec.id)}).then(renderHist)}}]);
 });
 $('step').addEventListener('change',focusScan);
@@ -574,9 +621,9 @@ $('step').addEventListener('change',focusScan);
       try{var pr={},seed=await (await fetch('inventory.json')).json();seed.forEach(function(x){pr[x.s.toUpperCase()]=x});
         S.rows.forEach(function(r){var x=pr[r.s.toUpperCase()];r.u=x?x.u:0;r.k=x?x.k:0});saveRows()}catch(e){}
     }
-    renderAll();
+    renderAll();archiveCurrent();
   }else{
-    try{var r=await fetch('inventory.json');var rows=await r.json();loadRows(mergeRows(rows),{name:'Inventory 03/12/2026',loaded:Date.now()})}
+    try{var r=await fetch('inventory.json');var rows=await r.json();loadRows(mergeRows(rows),{name:'Inventory 03/12/2026',loaded:Date.now()});archiveCurrent()}
     catch(e){$('reportInfo').textContent='কোনো রিপোর্ট লোড নেই। Inventory রিপোর্ট আপলোড করুন।'}
   }
   focusScan();
