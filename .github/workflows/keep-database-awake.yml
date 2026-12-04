@@ -1,0 +1,40 @@
+# Keeps the free Supabase database from being paused for inactivity
+# by reading it a few times a day. Uses only the public (anon) key from config.js.
+name: Keep database awake
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the database
+        run: |
+          URL=$(grep -o "https://[a-z0-9]*\.supabase\.co" config.js | head -1)
+          KEY=$(grep -o "eyJ[A-Za-z0-9._-]*" config.js | head -1)
+          for i in 1 2 3; do
+            CODE=$(curl -s -o /tmp/out.txt -w "%{http_code}" "$URL/rest/v1/inv_sessions?select=id&limit=1" -H "apikey: $KEY" -H "Authorization: Bearer $KEY")
+            echo "attempt $i: HTTP $CODE"
+            if [ "$CODE" = "200" ]; then exit 0; fi
+            sleep 20
+          done
+          echo "Database did not answer. It may be paused: open supabase.com and press Resume project."
+          exit 1
+      - name: Weekly note so GitHub keeps this schedule switched on
+        if: github.event_name == 'schedule'
+        run: |
+          if [ "$(date -u +%u)" = "1" ] && [ "$(date -u +%H)" -lt "6" ]; then
+            date -u +"last check: %Y-%m-%d" > .github/last-check.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add .github/last-check.txt
+            git commit -m "Keep-alive weekly note" || true
+            git push || true
+          fi
