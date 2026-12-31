@@ -25,14 +25,29 @@
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.45;display:flex;flex-direction:column}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.45;display:flex;flex-direction:row}
+#main{flex:1;min-width:0;height:100%;display:flex;flex-direction:column}
+#side{width:212px;flex-shrink:0;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px;padding:12px 10px;overflow-y:auto}
+#side .brand{font-size:17px;font-weight:700;padding:2px 8px 10px;border-bottom:1px solid var(--line);margin-bottom:6px}
+#side .grp{font-size:11px;font-weight:700;color:var(--muted);padding:8px 8px 2px;letter-spacing:.3px}
+#side .views{display:flex;flex-direction:column;gap:2px;margin:0}
+#side .vbtn{border:none;background:transparent;border-radius:8px;text-align:left;padding:8px 10px;font-size:14px;font-weight:600;border-left:3px solid transparent}
+#side .vbtn:first-child,#side .vbtn:last-of-type{border-radius:8px}
+#side .vbtn:hover{background:var(--bg)}
+#side .vbtn[aria-pressed="true"]{background:var(--accent-soft);color:var(--ink);border-left-color:var(--accent)}
+#side .vbtn[hidden]{display:none}
+#side .foot{margin-top:auto;display:flex;flex-direction:column;gap:6px;padding-top:10px;border-top:1px solid var(--line)}
+#side .foot .btn{width:100%;text-align:left}
+#side #who{white-space:normal;border-radius:8px;padding:5px 9px;font-size:12px;text-align:left}
+#desk[hidden],#tabs[hidden]{display:none}
+@media (max-width:860px){body{flex-direction:column}#main{height:auto;flex:1}#side{width:auto;flex-direction:row;align-items:center;overflow-x:auto;border-right:none;border-bottom:1px solid var(--line);padding:6px 10px}#side .brand,#side .grp{display:none}#side .views{flex-direction:row}#side .vbtn{white-space:nowrap}#side .foot{flex-direction:row;margin:0 0 0 auto;border:none;padding:0}#side .foot .btn{width:auto;white-space:nowrap}}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
 
 header{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
-header h1{font-size:18px;margin:0;font-weight:700;letter-spacing:.2px}
+header h1{font-size:16px;margin:0;font-weight:700;letter-spacing:.2px}
 #reportInfo{color:var(--muted);font-size:13px;flex:1;min-width:180px}
 .btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:7px 12px;font-weight:600;font-size:14px}
 .btn:hover{border-color:var(--accent)}
@@ -126,6 +141,9 @@ input.phys{width:74px;text-align:right;font-family:var(--mono);font-weight:600;p
 .ulocs{display:flex;flex-wrap:wrap;gap:6px 14px;flex-basis:100%;font-size:14px}
 .ulocs label,.uform label{display:inline-flex;gap:5px;align-items:center}
 #usersView table{min-width:760px}
+#reqView table{min-width:900px}
+#reqView small{color:var(--muted);font-size:12px}
+button:disabled{opacity:.5;cursor:not-allowed}
 #overlay{position:fixed;inset:0;background:rgba(10,12,22,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
 #overlay.on{display:flex}
 #dialog{background:var(--panel);border-radius:12px;padding:18px 20px;max-width:520px;width:100%;border:1px solid var(--line)}
@@ -139,13 +157,31 @@ input.phys{width:74px;text-align:right;font-family:var(--mono);font-weight:600;p
 </style>
 </head>
 <body>
+<nav id="side" aria-label="মেনু">
+  <div class="brand">ARJO স্টক গণনা</div>
+  <div class="views">
+    <div class="grp">গণনা</div>
+    <button class="vbtn" data-v="list" aria-pressed="true">স্ক্যান ও গণনা</button>
+    <button class="vbtn" data-v="hist" aria-pressed="false">Inventory তালিকা ও তারিখ</button>
+    <div class="grp">রিপোর্ট</div>
+    <button class="vbtn" data-v="cat" aria-pressed="false">গণনার রিপোর্ট</button>
+    <button class="vbtn" data-v="urep" aria-pressed="false">ইউজার রিপোর্ট</button>
+    <button class="vbtn" data-v="req" id="vReq" aria-pressed="false" hidden>Adjustment ও Purchase অনুরোধ</button>
+    <div class="grp" id="gAdmin" hidden>Admin</div>
+    <button class="vbtn" data-v="users" id="vUsers" aria-pressed="false" hidden>ইউজার তৈরি ও অনুমতি</button>
+  </div>
+  <div class="foot">
+    <span id="who" class="pill none" hidden></span>
+    <button class="btn small langbtn" id="btnLang" type="button">English</button>
+    <button class="btn small" id="btnPw" type="button" hidden>পাসওয়ার্ড বদলান</button>
+    <button class="btn small" id="btnLogout" type="button" hidden>লগআউট</button>
+  </div>
+</nav>
+<div id="main">
 <header>
-  <h1>ARJO স্টক গণনা</h1>
+  <h1 id="pageTitle">স্ক্যান ও গণনা</h1>
   <div id="reportInfo">রিপোর্ট লোড হচ্ছে…</div>
-  <button class="btn small langbtn" id="btnLang" type="button">English</button>
   <span id="sync" class="pill none"></span>
-  <span id="who" class="pill none" hidden></span>
-  <button class="btn small" id="btnLogout" type="button" hidden>লগআউট</button>
   <input type="file" id="file" accept=".pdf,.xlsx,.xls,.csv" hidden>
   <button class="btn" id="btnUpload">নতুন Inventory রিপোর্ট আপলোড</button>
   <button class="btn primary" id="btnExport">Excel ডাউনলোড</button>
@@ -173,6 +209,7 @@ input.phys{width:74px;text-align:right;font-family:var(--mono);font-weight:600;p
       <div class="ttl">এখনও কিছু স্ক্যান হয়নি। স্ক্যানার দিয়ে পণ্যের বারকোড স্ক্যান করলে Physical Qty-তে ১ করে যোগ হবে।</div>
     </div>
     <div id="recent"></div>
+    <button class="btn primary" id="btnReq" type="button" hidden style="margin-top:8px">কম-বেশি Adjustment ও Purchase অনুরোধ<span id="reqBadge"></span></button>
   </div>
   <div class="tiles">
     <div class="tile"><span>System Qty</span><b id="tSys">0</b><small id="tSysA"></small></div>
@@ -185,12 +222,6 @@ input.phys{width:74px;text-align:right;font-family:var(--mono);font-weight:600;p
 </section>
 
 <div id="tools">
-  <div class="views">
-    <button class="vbtn" data-v="list" aria-pressed="true">পণ্য তালিকা</button>
-    <button class="vbtn" data-v="cat" aria-pressed="false">রিপোর্ট</button>
-    <button class="vbtn" data-v="hist" aria-pressed="false">Inventory তালিকা</button>
-    <button class="vbtn" data-v="users" id="vUsers" aria-pressed="false" hidden>ইউজার</button>
-  </div>
   <button class="chip" data-f="all" aria-pressed="true">সব</button>
   <button class="chip" data-f="none" aria-pressed="false">গোনা হয়নি</button>
   <button class="chip" data-f="ok" aria-pressed="false">মিলেছে</button>
@@ -236,10 +267,28 @@ input.phys{width:74px;text-align:right;font-family:var(--mono);font-weight:600;p
   <div id="histEmpty" style="padding:28px;text-align:center;color:var(--muted)" hidden>এখনও কোনো Inventory সেভ হয়নি।</div>
 </div>
 
+<div id="reqView" class="pane" hidden>
+  <div class="panehead" style="flex-direction:column;align-items:stretch">
+    <b id="reqHead" style="color:var(--ink);font-size:15px"></b>
+    <span id="reqInfo"></span>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <input type="text" id="reqNote" placeholder="মন্তব্য (ইচ্ছা হলে লিখুন)" aria-label="মন্তব্য" style="flex:1;min-width:220px;padding:6px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg)">
+      <button class="btn primary" id="reqSend" type="button">Admin-এর কাছে অনুরোধ পাঠান</button>
+    </div>
+    <span>Admin অনুমোদন দিলে Excel নামিয়ে ERP-তে এন্ট্রি দিন: কম হলে Adjustment, বেশি হলে Purchase।</span>
+    <span id="reqErr" role="alert" style="color:var(--short);font-weight:600"></span>
+  </div>
+  <table>
+    <thead><tr><th>তারিখ</th><th>Inventory</th><th>লোকেশন</th><th>পাঠিয়েছে</th><th class="n">কম (Adjustment)</th><th class="n">বেশি (Purchase)</th><th>অবস্থা</th><th></th></tr></thead>
+    <tbody id="reqBody"></tbody>
+  </table>
+  <div id="reqEmpty" style="padding:28px;text-align:center;color:var(--muted)" hidden>এখনও কোনো অনুরোধ নেই।</div>
+</div>
+
 <div id="usersView" class="pane" hidden>
   <div class="panehead"><span>ইউজার ও লোকেশনের অনুমতি। Admin সব লোকেশন দেখতে ও সব কিছু করতে পারে। User শুধু টিক দেওয়া লোকেশন দেখতে ও গুনতে পারে।</span></div>
   <form id="uForm" class="uform" autocomplete="off">
-    <input type="text" id="uName" placeholder="ইউজার নাম (ইংরেজিতে, যেমন mirpur1)" aria-label="ইউজার নাম">
+    <input type="text" id="uName" placeholder="ইমেইল বা ইউজার নাম" aria-label="ইমেইল বা ইউজার নাম">
     <input type="text" id="uDisp" placeholder="পুরো নাম" aria-label="পুরো নাম">
     <input type="password" id="uPass" placeholder="পাসওয়ার্ড" aria-label="পাসওয়ার্ড" autocomplete="new-password">
     <select id="uRole" aria-label="ধরন"><option value="user">User (নির্দিষ্ট লোকেশন)</option><option value="admin">Admin (সব কিছু)</option></select>
@@ -250,16 +299,27 @@ input.phys{width:74px;text-align:right;font-family:var(--mono);font-weight:600;p
     <div id="uLocs" class="ulocs"></div>
   </form>
   <table>
-    <thead><tr><th>ইউজার নাম</th><th>নাম</th><th>ধরন</th><th>লোকেশন</th><th>অবস্থা</th><th></th></tr></thead>
+    <thead><tr><th>ইমেইল / ইউজার নাম</th><th>নাম</th><th>ধরন</th><th>লোকেশন</th><th>অবস্থা</th><th></th></tr></thead>
     <tbody id="uBody"></tbody>
   </table>
+</div>
+
+<div id="urepView" class="pane" hidden>
+  <div class="panehead"><span>এই Inventory-তে কোন ইউজার কোন লোকেশনে কতটা গুনেছে।</span></div>
+  <table>
+    <thead><tr><th>ইউজার</th><th>লোকেশন</th><th class="n">স্ক্যান সংখ্যা</th><th class="n">মোট পিস</th><th>প্রথম স্ক্যান</th><th>শেষ স্ক্যান</th></tr></thead>
+    <tbody id="urepBody"></tbody>
+  </table>
+  <div id="urepEmpty" style="padding:28px;text-align:center;color:var(--muted)" hidden>এই Inventory-তে এখনও কোনো স্ক্যান নেই।</div>
+</div>
+
 </div>
 
 <div id="login" hidden>
   <form id="loginForm">
     <h2 id="loginTitle">ARJO স্টক গণনা</h2>
     <p id="loginMsg">লগইন করুন</p>
-    <label for="lgUser">ইউজার নাম</label>
+    <label for="lgUser">ইমেইল বা ইউজার নাম</label>
     <input id="lgUser" type="text" autocomplete="username" autocapitalize="none" spellcheck="false">
     <label for="lgPass">পাসওয়ার্ড</label>
     <input id="lgPass" type="password" autocomplete="current-password">
@@ -269,6 +329,7 @@ input.phys{width:74px;text-align:right;font-family:var(--mono);font-weight:600;p
     </div>
     <button class="btn primary" id="lgBtn" type="submit">লগইন</button>
     <p id="loginErr" role="alert"></p>
+    <button class="btn small" id="lgForgot" type="button" style="align-self:flex-start">পাসওয়ার্ড ভুলে গেছি</button>
     <button class="btn small langbtn" type="button" style="align-self:flex-start">English</button>
   </form>
 </div>
@@ -440,14 +501,23 @@ function renderCat(){
   }
   $('repHead').innerHTML=hd;$('catBody').innerHTML=h;
 }
+function renderUrep(){
+  var m={},out=[],me=(typeof AUTH!=='undefined'&&AUTH&&AUTH.user)?AUTH.user.username:'';
+  S.log.forEach(function(e){if(!e.d&&!e.m)return;var by=e.by||me||'-',k=by+'\u0001'+e.l,o=m[k];if(!o){o=m[k]={by:by,l:e.l,n:0,q:0,a:e.ts,b:e.ts};out.push(o)}
+    o.n++;o.q+=e.d||0;if(e.ts<o.a)o.a=e.ts;if(e.ts>o.b)o.b=e.ts});
+  out.sort(function(x,y){return x.l<y.l?-1:x.l>y.l?1:y.q-x.q});
+  $('urepBody').innerHTML=out.map(function(o){return '<tr><td class="sku">'+esc(o.by)+'</td><td>'+esc(o.l)+'</td><td class="n">'+fmt(o.n)+'</td><td class="n">'+fmt(o.q)+'</td><td class="time">'+dateStr(o.a)+'</td><td class="time">'+dateStr(o.b)+'</td></tr>'}).join('');
+  $('urepEmpty').hidden=out.length>0;
+}
 function setView(v){
   view=v;[].forEach.call(document.querySelectorAll('.vbtn'),function(b){b.setAttribute('aria-pressed',b.dataset.v===v)});
-  $('ledger').hidden=v!=='list';$('catView').hidden=v!=='cat';$('histView').hidden=v!=='hist';$('usersView').hidden=v!=='users';
+  $('ledger').hidden=v!=='list';$('catView').hidden=v!=='cat';$('histView').hidden=v!=='hist';$('usersView').hidden=v!=='users';$('reqView').hidden=v!=='req';$('urepView').hidden=v!=='urep';
+  var noDesk=v==='hist'||v==='users'||v==='urep';$('desk').hidden=noDesk;$('tabs').hidden=noDesk;var pb=document.querySelector('.vbtn[data-v="'+v+'"]');$('pageTitle').textContent=pb?pb.firstChild.nodeValue:'';
   [].forEach.call(document.querySelectorAll('#tools .chip'),function(c){c.hidden=v!=='list'});$('search').hidden=v!=='list';
-  if(v==='cat')renderCat();if(v==='hist')renderHist();if(v==='users')renderUsers();
+  if(v==='cat')renderCat();if(v==='hist')renderHist();if(v==='users')renderUsers();if(v==='req')renderReq();if(v==='urep')renderUrep();
 }
 function renderAll(){buildIndex();renderInfo();renderTabs();renderTable();renderTiles();renderRecent();if(view==='cat')renderCat()}
-function refreshAfterChange(){renderTabs();renderTiles();renderRecent();if(view==='cat')renderCat();snapSoon()}
+function refreshAfterChange(){renderTabs();renderTiles();renderRecent();if(view==='cat')renderCat();if(view==='urep')renderUrep();snapSoon()}
 
 /* ---------- history (saved in this browser, by date) ---------- */
 var idbP=null;
@@ -635,7 +705,7 @@ async function cloudInit(){
       }else if(inCloud){put(FL+sid,1);await rebuildFromCloud()}
       else if(S.rows.length)adoptLocal(base?base.c:S.counts,base?base.d:S.meta.done);
     }else if(inCloud)await rebuildFromCloud();
-    cloudReady=true;
+    cloudReady=true;refreshReqBadge();
     if(!S.rows.length)$('reportInfo').textContent='আপনার লোকেশনের কোনো Inventory নেই। নতুন Inventory রিপোর্ট আপলোড করুন।';
   }catch(e){if(!e||!e.http)online=false}
   initBusy=false;setSync();if(cloudReady){pushSession();flush()}
@@ -654,7 +724,7 @@ async function poll(){
       var remote=fresh.filter(function(e){return !mine[e.cid]});if(remote.length)applyRemote(remote);
       more=evs.length===1000&&fresh.length>0;
     }
-    if(++tick%6===0)checkNewer(await listSessions());
+    if(++tick%6===0){checkNewer(await listSessions());refreshReqBadge()}
     online=true;
   }catch(e){if(!e||!e.http)online=false}
   setSync();pushSession();flush();
@@ -668,17 +738,17 @@ function cloudStart(){
 }
 
 /* ---------- login, logout, users ---------- */
-var bootMode=false,ERR={BADLOGIN:'ইউজার নাম বা পাসওয়ার্ড ভুল।',BADNAME:'ইউজার নাম ইংরেজি ছোট অক্ষর বা সংখ্যায় লিখুন (২ থেকে ৩০ অক্ষর, ফাঁকা ছাড়া)।',BADPASS:'পাসওয়ার্ড কমপক্ষে ৪ অক্ষরের হতে হবে।',EXISTS:'Admin আগেই তৈরি হয়েছে। লগইন করুন।',LASTADMIN:'অন্তত একজন চালু Admin থাকতেই হবে।',SELF:'নিজের অ্যাকাউন্ট নিজে মুছতে পারবেন না।',FORBIDDEN:'এই কাজ শুধু Admin করতে পারে।'};
+var bootMode=false,ERR={BADLOGIN:'ইউজার নাম বা পাসওয়ার্ড ভুল।',BADNAME:'ইমেইল বা ইউজার নাম লিখুন (কমপক্ষে ২ অক্ষর)।',BADPASS:'পাসওয়ার্ড লিখুন।',EXISTS:'Admin আগেই তৈরি হয়েছে। লগইন করুন।',LASTADMIN:'অন্তত একজন চালু Admin থাকতেই হবে।',SELF:'নিজের অ্যাকাউন্ট নিজে মুছতে পারবেন না।',FORBIDDEN:'এই কাজ শুধু Admin করতে পারে।'};
 function errText(e){return (e&&ERR[e.message])||((e&&e.http)?'কাজটি হয়নি। আবার চেষ্টা করুন।':'ইন্টারনেট সংযোগ পাওয়া যাচ্ছে না। আবার চেষ্টা করুন।')}
 function showWho(){
   if(!cloudOn||!AUTH)return;var u=AUTH.user;
   $('who').hidden=false;$('who').textContent=(u.display||u.username)+' · '+(u.role==='admin'?'Admin':(u.locs||[]).join(', ')||'কোনো লোকেশন নেই');
-  $('btnLogout').hidden=false;$('vUsers').hidden=u.role!=='admin';
+  $('btnLogout').hidden=false;$('btnPw').hidden=false;$('vUsers').hidden=u.role!=='admin';$('gAdmin').hidden=u.role!=='admin';$('btnReq').hidden=false;$('vReq').hidden=false;
 }
 function showLogin(msg){
   $('login').hidden=false;$('loginErr').textContent='';$('loginMsg').textContent=msg||'লগইন করুন';
   rpc('app_state',null,true).then(function(st){
-    bootMode=!st.has_users;$('lgPass2Wrap').hidden=!bootMode;
+    bootMode=!st.has_users;$('lgPass2Wrap').hidden=!bootMode;$('lgForgot').hidden=bootMode;
     if(bootMode){$('loginMsg').textContent='প্রথমবার: Admin অ্যাকাউন্ট তৈরি করুন। এই নাম ও পাসওয়ার্ড মনে রাখুন।';$('lgBtn').textContent='Admin তৈরি করুন'}
     else $('lgBtn').textContent='লগইন';
   }).catch(function(){$('loginErr').textContent='ইন্টারনেট সংযোগ পাওয়া যাচ্ছে না।'});
@@ -706,14 +776,26 @@ $('btnLogout').onclick=function(){
   else go();
 };
 var uCache=[],uEdit=null;
+function usersBadge(list){var n=list.filter(function(u){return u.reset}).length;$('vUsers').textContent='ইউজার তৈরি ও অনুমতি'+(n?' ('+n+')':'')}
+$('lgForgot').onclick=function(){
+  var un=$('lgUser').value.trim();if(!un){$('loginErr').textContent='আগে উপরে আপনার ইমেইল বা ইউজার নাম লিখুন।';return}
+  rpc('app_forgot',{p_username:un},true).then(function(){$('loginErr').textContent='Admin-কে জানানো হয়েছে। Admin নতুন পাসওয়ার্ড দিলে সেটা দিয়ে লগইন করুন।'},function(e){$('loginErr').textContent=errText(e)});
+};
+$('btnPw').onclick=function(){
+  ask('পাসওয়ার্ড বদলান','',[{label:'বাতিল'},{label:'বদলান',cls:'primary',fn:function(){
+    rpc('app_my_password',{p_old:$('pwOld').value,p_new:$('pwNew').value}).then(function(){toast('পাসওয়ার্ড বদলে গেছে')},function(e){toast(e&&e.message==='BADLOGIN'?'আগের পাসওয়ার্ড ভুল। পাসওয়ার্ড বদলায়নি।':errText(e))})}}]);
+  var st='display:block;width:100%;margin:6px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)';
+  $('dText').innerHTML='<input id="pwOld" type="password" placeholder="আগের পাসওয়ার্ড" aria-label="আগের পাসওয়ার্ড" style="'+st+'"><input id="pwNew" type="password" placeholder="নতুন পাসওয়ার্ড" aria-label="নতুন পাসওয়ার্ড" autocomplete="new-password" style="'+st+'">';
+  $('pwOld').focus();
+};
 function uReset(){uEdit=null;$('uName').value='';$('uName').readOnly=false;$('uDisp').value='';$('uPass').value='';$('uPass').placeholder='পাসওয়ার্ড';$('uRole').value='user';$('uActive').checked=true;$('uErr').textContent='';[].forEach.call(document.querySelectorAll('#uLocs input'),function(c){c.checked=false})}
 function renderUsers(){
   if(!cloudOn||!isAdmin())return;
   Promise.all([rpc('app_users_list'),rpc('app_locations')]).then(function(r){
-    uCache=r[0];var all={},names=[];r[1].concat(locs).forEach(function(l){if(!all[l]){all[l]=1;names.push(l)}});
+    uCache=r[0];usersBadge(uCache);var all={},names=[];r[1].concat(locs).forEach(function(l){if(!all[l]){all[l]=1;names.push(l)}});
     var keep={};[].forEach.call(document.querySelectorAll('#uLocs input:checked'),function(c){keep[c.value]=1});
     $('uLocs').innerHTML='<b>লোকেশন:</b> '+names.map(function(l){return '<label><input type="checkbox" value="'+esc(l)+'"'+(keep[l]?' checked':'')+'> '+esc(l)+'</label>'}).join('');
-    $('uBody').innerHTML=uCache.map(function(u,i){return '<tr><td class="sku">'+esc(u.username)+'</td><td>'+esc(u.display)+'</td><td>'+(u.role==='admin'?'Admin':'User')+'</td><td>'+(u.role==='admin'?'সব লোকেশন':esc((u.locs||[]).join(', '))||'<span class="pill short">কোনো লোকেশন নেই</span>')+'</td><td>'+(u.active?'<span class="pill ok">চালু</span>':'<span class="pill none">বন্ধ</span>')+'</td><td class="acts"><button class="btn small" data-a="edit" data-i="'+i+'">বদলান</button><button class="btn small danger" data-a="del" data-i="'+i+'">মুছুন</button></td></tr>'}).join('');
+    $('uBody').innerHTML=uCache.map(function(u,i){return '<tr><td class="sku">'+esc(u.username)+'</td><td>'+esc(u.display)+'</td><td>'+(u.role==='admin'?'Admin':'User')+'</td><td>'+(u.role==='admin'?'সব লোকেশন':esc((u.locs||[]).join(', '))||'<span class="pill short">কোনো লোকেশন নেই</span>')+'</td><td>'+(u.active?'<span class="pill ok">চালু</span>':'<span class="pill none">বন্ধ</span>')+(u.reset?' <span class="pill over">নতুন পাসওয়ার্ড চেয়েছে</span>':'')+'</td><td class="acts"><button class="btn small" data-a="edit" data-i="'+i+'">বদলান</button><button class="btn small danger" data-a="del" data-i="'+i+'">মুছুন</button></td></tr>'}).join('');
   }).catch(function(e){$('uErr').textContent=errText(e)});
 }
 $('uNew').onclick=uReset;
@@ -731,9 +813,111 @@ $('uForm').addEventListener('submit',function(e){
     .then(function(){toast('ইউজার সেভ হয়েছে');uReset();renderUsers()},function(er){$('uErr').textContent=errText(er)});
 });
 
+/* ---------- adjustment (short) and purchase (excess) requests ---------- */
+var reqCache=[];
+function reqItems(){return diffData([active],false).map(function(o){return {s:o.s,t:o.t,v:o.v,c:o.c,u:o.u,q:o.q,p:o.p,d:o.d}})}
+function reqBadge(list){var n=list.filter(function(r){return r.status==='pending'}).length;$('reqBadge').textContent=n?' ('+n+')':'';$('vReq').textContent='Adjustment ও Purchase অনুরোধ'+(n?' ('+n+')':'')}
+function refreshReqBadge(){if(!cloudOn||!AUTH)return;rpc('app_requests').then(function(l){reqCache=l;reqBadge(l)}).catch(function(){});if(isAdmin())rpc('app_users_list').then(usersBadge).catch(function(){})}
+function downloadBook(wb,name){
+  var data=XLSX.write(wb,{bookType:'xlsx',type:'array'}),blob=new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  return getDl().then(function(dl){
+    if(dl)return dl.save({filename:name,data:blob});
+    var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();
+  });
+}
+function reqBook(r){
+  var wb=XLSX.utils.book_new(),head=['SKU','Title','Variation','Category','System Qty','Physical Qty','Qty','Price','Amount'];
+  var mk=function(sign){var a=[head],tq=0,ta=0;(r.items||[]).forEach(function(i){if((i.d>0)!==(sign>0))return;var q=Math.abs(i.d);tq+=q;ta+=q*(i.u||0);a.push([i.s,i.t,i.v,i.c,i.q,i.p,q,i.u||0,q*(i.u||0)])});
+    a.push(['TOTAL','','','','','',tq,'',ta]);var ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=[{wch:14},{wch:48},{wch:10},{wch:16},{wch:11},{wch:12},{wch:8},{wch:9},{wch:13}];return ws};
+  var info=XLSX.utils.aoa_to_sheet([['Request No',r.id],['Inventory',r.session_name||''],['Location',r.loc],['Requested by',r.created_by],['Requested at',dateStr(Date.parse(r.created_at))],['Note',r.note||''],
+    ['Status',r.status],['Decided by',r.decided_by||''],['Decided at',r.decided_at?dateStr(Date.parse(r.decided_at)):''],['Short Qty (adjust in ERP)',r.short_qty],['Short Amount',r.short_amt],['Excess Qty (purchase in ERP)',r.excess_qty],['Excess Amount',r.excess_amt]]);
+  info['!cols']=[{wch:28},{wch:34}];
+  XLSX.utils.book_append_sheet(wb,info,'Request');XLSX.utils.book_append_sheet(wb,mk(1),'Adjustment (Short)');XLSX.utils.book_append_sheet(wb,mk(-1),'Purchase (Excess)');
+  return wb;
+}
+function renderReq(){
+  if(!cloudOn||!AUTH)return;
+  var st=stats(active),done=isDone(active);
+  $('reqHead').textContent=(active||'')+' · '+(S.meta.name||'');
+  $('reqInfo').textContent=!active?'':done?('কম (Adjustment): '+fmt(st.sh)+' পিস, ৳ '+fmt(st.shA)+' · বেশি (Purchase): '+fmt(st.ov)+' পিস, ৳ '+fmt(st.ovA)):'আগে এই লোকেশনের "Count শেষ" চাপুন, তারপর অনুরোধ পাঠাতে পারবেন।';
+  $('reqSend').disabled=!done||!(st.sh||st.ov);$('reqErr').textContent='';
+  rpc('app_requests').then(function(list){
+    reqCache=list;reqBadge(list);var adm=isAdmin();
+    $('reqBody').innerHTML=list.map(function(r,i){
+      var stt=r.status==='pending'?'<span class="pill over">অনুমোদনের অপেক্ষায়</span>':r.status==='approved'?'<span class="pill ok">অনুমোদিত</span>':'<span class="pill short">নাকচ</span>';
+      return '<tr><td class="mono">'+dateStr(Date.parse(r.created_at))+'</td><td>'+esc(r.session_name||'')+'</td><td>'+esc(r.loc)+'</td><td>'+esc(r.created_by)+(r.note?'<br><small>'+esc(r.note)+'</small>':'')+'</td>'+
+        '<td class="n short">'+fmt(r.short_qty)+'<br><small>৳ '+fmt(r.short_amt)+'</small></td><td class="n over">'+fmt(r.excess_qty)+'<br><small>৳ '+fmt(r.excess_amt)+'</small></td>'+
+        '<td>'+stt+(r.decided_by?'<br><small>'+esc(r.decided_by)+' · '+dateStr(Date.parse(r.decided_at))+'</small>':'')+'</td>'+
+        '<td class="acts"><button class="btn small" data-a="xl" data-i="'+i+'">Excel</button>'+(adm&&r.status==='pending'?'<button class="btn small primary" data-a="ok" data-i="'+i+'">অনুমোদন দিন</button><button class="btn small danger" data-a="no" data-i="'+i+'">নাকচ করুন</button>':'')+'</td></tr>'}).join('');
+    $('reqEmpty').hidden=list.length>0;
+  }).catch(function(e){$('reqErr').textContent=errText(e)});
+}
+$('btnReq').onclick=function(){setView('req')};
+$('reqSend').onclick=function(){
+  var items=reqItems();if(!items.length)return;$('reqSend').disabled=true;
+  rpc('app_request_create',{p_sid:S.meta.id,p_loc:active,p_items:items,p_note:$('reqNote').value}).then(function(){$('reqNote').value='';toast('অনুরোধ Admin-এর কাছে পাঠানো হয়েছে');renderReq()},
+    function(e){$('reqSend').disabled=false;$('reqErr').textContent=e&&e.message==='NOSESSION'?'এই Inventory এখনও অনলাইনে ওঠেনি। একটু পরে আবার চেষ্টা করুন।':errText(e)});
+};
+$('reqBody').addEventListener('click',function(e){
+  var b=e.target.closest('button');if(!b)return;var r=reqCache[+b.dataset.i];if(!r)return;
+  if(b.dataset.a==='xl')rpc('app_request_get',{p_id:r.id}).then(function(full){return downloadBook(reqBook(full),'Adjustment Purchase Request '+r.id+' '+String(r.loc).replace(/[\\\/:*?"<>|]/g,' ').trim()+'.xlsx')}).then(function(){toast('Excel ফাইল ডাউনলোড হচ্ছে')},function(){toast('ডাউনলোড হয়নি। আবার চেষ্টা করুন।')});
+  var decide=function(ok){rpc('app_request_decide',{p_id:r.id,p_approve:ok,p_note:''}).then(function(){toast(ok?'অনুমোদন দেওয়া হয়েছে':'অনুরোধ নাকচ করা হয়েছে');renderReq()},function(er){$('reqErr').textContent=er&&er.message==='NOTPENDING'?'এই অনুরোধের সিদ্ধান্ত আগেই হয়ে গেছে।':errText(er);renderReq()})};
+  if(b.dataset.a==='ok')ask('অনুমোদন দেবেন?',r.loc+' · '+(r.session_name||'')+'\nকম (Adjustment): '+fmt(r.short_qty)+' পিস, ৳ '+fmt(r.short_amt)+'\nবেশি (Purchase): '+fmt(r.excess_qty)+' পিস, ৳ '+fmt(r.excess_amt),[{label:'বাতিল'},{label:'অনুমোদন দিন',cls:'primary',fn:function(){decide(true)}}]);
+  if(b.dataset.a==='no')ask('অনুরোধ নাকচ করবেন?',r.loc+' · '+(r.session_name||'')+' · '+r.created_by,[{label:'বাতিল'},{label:'নাকচ করুন',cls:'danger',fn:function(){decide(false)}}]);
+});
+
 /* ---------- language: Bangla (default) or English ---------- */
 var LANG=get('arjoCount.lang')==='en'?'en':'bn';
 var EN=[
+['এই Inventory-তে কোন ইউজার কোন লোকেশনে কতটা গুনেছে।','Who counted how much, in which location, in this Inventory.'],
+['এই Inventory-তে এখনও কোনো স্ক্যান নেই।','No scans in this Inventory yet.'],
+['Adjustment ও Purchase অনুরোধ','Adjustment & Purchase requests'],
+['Inventory তালিকা ও তারিখ','Inventory list & dates'],
+['ইউজার তৈরি ও অনুমতি','Create users & access'],
+['স্ক্যান ও গণনা','Scan & count'],
+['গণনার রিপোর্ট','Count reports'],
+['ইউজার রিপোর্ট','User report'],
+['স্ক্যান সংখ্যা','Scans'],
+['প্রথম স্ক্যান','First scan'],
+['মোট পিস','Total pcs'],
+['গণনা','Counting'],
+['মেনু','Menu'],
+['Admin-কে জানানো হয়েছে। Admin নতুন পাসওয়ার্ড দিলে সেটা দিয়ে লগইন করুন।','The Admin has been told. Log in with the new password the Admin gives you.'],
+['আগে উপরে আপনার ইমেইল বা ইউজার নাম লিখুন।','First enter your email or user name above.'],
+['আগের পাসওয়ার্ড ভুল। পাসওয়ার্ড বদলায়নি।','The old password is wrong. Password not changed.'],
+['ইমেইল বা ইউজার নাম লিখুন (কমপক্ষে ২ অক্ষর)।','Enter an email or user name (at least 2 characters).'],
+['নতুন পাসওয়ার্ড চেয়েছে','Asked for a new password'],
+['পাসওয়ার্ড ভুলে গেছি','Forgot password'],
+['পাসওয়ার্ড বদলে গেছে','Password changed'],
+['ইমেইল / ইউজার নাম','Email / user name'],
+['ইমেইল বা ইউজার নাম','Email or user name'],
+['পাসওয়ার্ড বদলান','Change password'],
+['আগের পাসওয়ার্ড','Old password'],
+['নতুন পাসওয়ার্ড','New password'],
+['পাসওয়ার্ড লিখুন।','Enter a password.'],
+['আগে এই লোকেশনের "Count শেষ" চাপুন, তারপর অনুরোধ পাঠাতে পারবেন।','First press "Finish count" for this location, then you can send a request.'],
+['Admin অনুমোদন দিলে Excel নামিয়ে ERP-তে এন্ট্রি দিন: কম হলে Adjustment, বেশি হলে Purchase।','After the Admin approves, download the Excel and enter it in the ERP: Adjustment for Short, Purchase for Excess.'],
+['এই Inventory এখনও অনলাইনে ওঠেনি। একটু পরে আবার চেষ্টা করুন।','This Inventory is not online yet. Try again in a moment.'],
+['কম-বেশি Adjustment ও Purchase অনুরোধ','Adjustment & Purchase request'],
+['অনুরোধ Admin-এর কাছে পাঠানো হয়েছে','Request sent to the Admin'],
+['এই অনুরোধের সিদ্ধান্ত আগেই হয়ে গেছে।','This request was already decided.'],
+['Admin-এর কাছে অনুরোধ পাঠান','Send request to Admin'],
+['মন্তব্য (ইচ্ছা হলে লিখুন)','Note (optional)'],
+['অনুরোধ নাকচ করা হয়েছে','Request rejected'],
+['এখনও কোনো অনুরোধ নেই।','No requests yet.'],
+['অনুমোদন দেওয়া হয়েছে','Approved'],
+['অনুরোধ নাকচ করবেন?','Reject the request?'],
+['অনুমোদনের অপেক্ষায়','Waiting for approval'],
+['বেশি (Purchase)','Excess (Purchase)'],
+['কম (Adjustment)','Short (Adjustment)'],
+['অনুমোদন দেবেন?','Approve?'],
+['অনুমোদন দিন','Approve'],
+['নাকচ করুন','Reject'],
+['পাঠিয়েছে','Requested by'],
+['অনুমোদিত','Approved'],
+['মন্তব্য','Note'],
+['তারিখ','Date'],
+['নাকচ','Rejected'],
 ['টি পণ্য এখনও স্ক্যান হয়নি। Count শেষ করলে সেগুলোর Physical Qty ০ ধরা হবে, আর পুরো Qty গরমিল (কম) হিসেবে Difference রিপোর্টে উঠবে।','items are not scanned yet. If you finish the count, their Physical Qty is taken as 0 and their full Qty goes to the Difference report as Short.'],
 ['ভুল হলে পরে "গণনা আবার চালু করুন" চেপে ফেরানো যাবে।','If this was a mistake, press "Reopen count" to go back.'],
 ['প্রতিটা Inventory আলাদা করে তারিখ ও সময়সহ অনলাইনে সেভ থাকে, সব কম্পিউটার থেকে দেখা যায়। পুরোনোটা খুলে আবার স্ক্যান করে গণনা চালানো যায়।','Each Inventory is saved online separately with its date and time and can be seen from every computer. You can open an old one and keep scanning.'],
@@ -1119,7 +1303,7 @@ document.addEventListener('keydown',function(e){
   if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA'||e.ctrlKey||e.metaKey||e.altKey||!$('login').hidden||view==='users')return;
   if(e.key.length===1&&e.key!==' ')$('scan').focus();
 });
-$('tabs').addEventListener('click',function(e){var b=e.target.closest('.tab');if(!b)return;active=locs[+b.dataset.i];renderTabs();renderTable();renderTiles();renderRecent();if(view==='cat')renderCat();focusScan()});
+$('tabs').addEventListener('click',function(e){var b=e.target.closest('.tab');if(!b)return;active=locs[+b.dataset.i];renderTabs();renderTable();renderTiles();renderRecent();if(view==='cat')renderCat();if(view==='req')renderReq();focusScan()});
 $('tools').addEventListener('click',function(e){var b=e.target.closest('.chip');if(!b)return;filter=b.dataset.f;[].forEach.call(document.querySelectorAll('.chip'),function(c){c.setAttribute('aria-pressed',c===b)});applyFilter();focusScan()});
 $('search').addEventListener('input',applyFilter);
 $('tbody').addEventListener('change',function(e){var i=e.target;if(i.classList&&i.classList.contains('phys'))setCount(i.dataset.k,i.value)});
