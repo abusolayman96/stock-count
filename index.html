@@ -112,6 +112,20 @@ input.phys{width:74px;text-align:right;font-family:var(--mono);font-weight:600;p
 .tag{font-size:11px;font-weight:700;color:var(--over);border:1px solid var(--over);border-radius:4px;padding:0 4px;margin-left:6px;white-space:nowrap}
 #empty{padding:28px;text-align:center;color:var(--muted)}
 
+#login{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:16px;z-index:20}
+#login[hidden]{display:none}
+#loginForm{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px 24px;width:100%;max-width:380px;display:flex;flex-direction:column;gap:8px}
+#loginForm h2{margin:0 0 2px;font-size:20px}
+#loginForm p{margin:0;color:var(--muted);font-size:13px}
+#loginForm label{font-size:13px;font-weight:600;color:var(--muted);margin-top:4px}
+#loginForm input{padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}
+#loginForm .btn{margin-top:8px;padding:10px}
+#loginErr,#uErr{color:var(--short);font-weight:600;font-size:13px;min-height:18px}
+.uform{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px;border-bottom:1px solid var(--line)}
+.uform input[type=text],.uform input[type=password],.uform select{padding:6px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);min-width:170px}
+.ulocs{display:flex;flex-wrap:wrap;gap:6px 14px;flex-basis:100%;font-size:14px}
+.ulocs label,.uform label{display:inline-flex;gap:5px;align-items:center}
+#usersView table{min-width:760px}
 #overlay{position:fixed;inset:0;background:rgba(10,12,22,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
 #overlay.on{display:flex}
 #dialog{background:var(--panel);border-radius:12px;padding:18px 20px;max-width:520px;width:100%;border:1px solid var(--line)}
@@ -128,7 +142,10 @@ input.phys{width:74px;text-align:right;font-family:var(--mono);font-weight:600;p
 <header>
   <h1>ARJO স্টক গণনা</h1>
   <div id="reportInfo">রিপোর্ট লোড হচ্ছে…</div>
+  <button class="btn small langbtn" id="btnLang" type="button">English</button>
   <span id="sync" class="pill none"></span>
+  <span id="who" class="pill none" hidden></span>
+  <button class="btn small" id="btnLogout" type="button" hidden>লগআউট</button>
   <input type="file" id="file" accept=".pdf,.xlsx,.xls,.csv" hidden>
   <button class="btn" id="btnUpload">নতুন Inventory রিপোর্ট আপলোড</button>
   <button class="btn primary" id="btnExport">Excel ডাউনলোড</button>
@@ -172,6 +189,7 @@ input.phys{width:74px;text-align:right;font-family:var(--mono);font-weight:600;p
     <button class="vbtn" data-v="list" aria-pressed="true">পণ্য তালিকা</button>
     <button class="vbtn" data-v="cat" aria-pressed="false">রিপোর্ট</button>
     <button class="vbtn" data-v="hist" aria-pressed="false">Inventory তালিকা</button>
+    <button class="vbtn" data-v="users" id="vUsers" aria-pressed="false" hidden>ইউজার</button>
   </div>
   <button class="chip" data-f="all" aria-pressed="true">সব</button>
   <button class="chip" data-f="none" aria-pressed="false">গোনা হয়নি</button>
@@ -216,6 +234,43 @@ input.phys{width:74px;text-align:right;font-family:var(--mono);font-weight:600;p
     <tbody id="histBody"></tbody>
   </table>
   <div id="histEmpty" style="padding:28px;text-align:center;color:var(--muted)" hidden>এখনও কোনো Inventory সেভ হয়নি।</div>
+</div>
+
+<div id="usersView" class="pane" hidden>
+  <div class="panehead"><span>ইউজার ও লোকেশনের অনুমতি। Admin সব লোকেশন দেখতে ও সব কিছু করতে পারে। User শুধু টিক দেওয়া লোকেশন দেখতে ও গুনতে পারে।</span></div>
+  <form id="uForm" class="uform" autocomplete="off">
+    <input type="text" id="uName" placeholder="ইউজার নাম (ইংরেজিতে, যেমন mirpur1)" aria-label="ইউজার নাম">
+    <input type="text" id="uDisp" placeholder="পুরো নাম" aria-label="পুরো নাম">
+    <input type="password" id="uPass" placeholder="পাসওয়ার্ড" aria-label="পাসওয়ার্ড" autocomplete="new-password">
+    <select id="uRole" aria-label="ধরন"><option value="user">User (নির্দিষ্ট লোকেশন)</option><option value="admin">Admin (সব কিছু)</option></select>
+    <label><input type="checkbox" id="uActive" checked> চালু</label>
+    <button class="btn primary" id="uSave" type="submit">সেভ করুন</button>
+    <button class="btn" id="uNew" type="button">নতুন ইউজার</button>
+    <span id="uErr" role="alert"></span>
+    <div id="uLocs" class="ulocs"></div>
+  </form>
+  <table>
+    <thead><tr><th>ইউজার নাম</th><th>নাম</th><th>ধরন</th><th>লোকেশন</th><th>অবস্থা</th><th></th></tr></thead>
+    <tbody id="uBody"></tbody>
+  </table>
+</div>
+
+<div id="login" hidden>
+  <form id="loginForm">
+    <h2 id="loginTitle">ARJO স্টক গণনা</h2>
+    <p id="loginMsg">লগইন করুন</p>
+    <label for="lgUser">ইউজার নাম</label>
+    <input id="lgUser" type="text" autocomplete="username" autocapitalize="none" spellcheck="false">
+    <label for="lgPass">পাসওয়ার্ড</label>
+    <input id="lgPass" type="password" autocomplete="current-password">
+    <div id="lgPass2Wrap" hidden style="display:flex;flex-direction:column;gap:8px">
+      <label for="lgPass2">পাসওয়ার্ড আবার লিখুন</label>
+      <input id="lgPass2" type="password" autocomplete="new-password">
+    </div>
+    <button class="btn primary" id="lgBtn" type="submit">লগইন</button>
+    <p id="loginErr" role="alert"></p>
+    <button class="btn small langbtn" type="button" style="align-self:flex-start">English</button>
+  </form>
 </div>
 
 <div id="overlay"><div id="dialog" role="dialog" aria-modal="true"><h2 id="dTitle"></h2><p id="dText"></p><div class="acts" id="dActs"></div></div></div>
@@ -387,9 +442,9 @@ function renderCat(){
 }
 function setView(v){
   view=v;[].forEach.call(document.querySelectorAll('.vbtn'),function(b){b.setAttribute('aria-pressed',b.dataset.v===v)});
-  $('ledger').hidden=v!=='list';$('catView').hidden=v!=='cat';$('histView').hidden=v!=='hist';
+  $('ledger').hidden=v!=='list';$('catView').hidden=v!=='cat';$('histView').hidden=v!=='hist';$('usersView').hidden=v!=='users';
   [].forEach.call(document.querySelectorAll('#tools .chip'),function(c){c.hidden=v!=='list'});$('search').hidden=v!=='list';
-  if(v==='cat')renderCat();if(v==='hist')renderHist();
+  if(v==='cat')renderCat();if(v==='hist')renderHist();if(v==='users')renderUsers();
 }
 function renderAll(){buildIndex();renderInfo();renderTabs();renderTable();renderTiles();renderRecent();if(view==='cat')renderCat()}
 function refreshAfterChange(){renderTabs();renderTiles();renderRecent();if(view==='cat')renderCat();snapSoon()}
@@ -412,7 +467,7 @@ function drawHist(list,note){
   histCache=list;$('histNote').textContent=note;
   var h='';list.forEach(function(r,i){var m=r.sum||{},cur=r.id===S.meta.id;
     h+='<tr><td class="mono">'+dateStr(r.started||r.savedAt)+'</td><td class="mono">'+dateStr(r.savedAt)+'</td><td>'+esc(r.name)+(cur?' <span class="tag">এখন চলছে</span>':'')+'</td><td class="n">'+(m.lines||0)+'</td><td class="n">'+fmt(m.sys||0)+'</td><td class="n">'+fmt(m.phy||0)+'</td><td class="n">'+fmt((m.sys||0)-(m.phy||0))+'</td><td class="n">'+fmt((m.sysA||0)-(m.phyA||0))+'</td>'+
-      '<td class="acts"><button class="btn small" data-a="xl" data-i="'+i+'">Excel</button>'+(cur?'':'<button class="btn small" data-a="open" data-i="'+i+'">খুলে গণনা করুন</button><button class="btn small danger" data-a="del" data-i="'+i+'">মুছুন</button>')+'</td></tr>'});
+      '<td class="acts"><button class="btn small" data-a="xl" data-i="'+i+'">Excel</button>'+(cur?'':'<button class="btn small" data-a="open" data-i="'+i+'">খুলে গণনা করুন</button>'+(isAdmin()?'<button class="btn small danger" data-a="del" data-i="'+i+'">মুছুন</button>':''))+'</td></tr>'});
   $('histBody').innerHTML=h;$('histEmpty').hidden=list.length>0;
 }
 function localHist(note){
@@ -422,10 +477,10 @@ function localHist(note){
     drawHist(list.map(function(r){return {id:r.id,name:r.name,started:(r.meta&&r.meta.loaded)||r.savedAt,savedAt:r.savedAt,sum:r.sum,rec:r}}),note);
   });
 }
-function cloudRowOf(c){var m=c.meta||{};var o={id:c.id,name:c.name,started:Date.parse(c.created_at)||m.loaded,savedAt:Date.parse(c.updated_at)||Date.now(),sum:m.sum,cloud:1};if(c.id===S.meta.id)o.sum=sessionRecord().sum;return o}
+function cloudRowOf(c){var o={id:c.id,name:c.name,started:Date.parse(c.created_at),savedAt:Date.parse(c.updated_at)||Date.now(),sum:c.sum,cloud:1};if(c.id===S.meta.id)o.sum=sessionRecord().sum;return o}
 function renderHist(){
   if(!cloudOn){localHist('প্রতিটা Inventory আলাদা করে তারিখ ও সময়সহ এখানে সেভ থাকে (এই ব্রাউজারে)। পুরোনোটা খুলে আবার স্ক্যান করে গণনা চালানো যায়।');return}
-  api(LISTQ).then(function(list){cloudList=list;drawHist(list.map(cloudRowOf),'প্রতিটা Inventory আলাদা করে তারিখ ও সময়সহ অনলাইনে সেভ থাকে, সব কম্পিউটার থেকে দেখা যায়। পুরোনোটা খুলে আবার স্ক্যান করে গণনা চালানো যায়।')})
+  listSessions().then(function(list){cloudList=list;drawHist(list.map(cloudRowOf),'প্রতিটা Inventory আলাদা করে তারিখ ও সময়সহ অনলাইনে সেভ থাকে, সব কম্পিউটার থেকে দেখা যায়। পুরোনোটা খুলে আবার স্ক্যান করে গণনা চালানো যায়।')})
     .catch(function(){localHist('ইন্টারনেট নেই। এই কম্পিউটারে সেভ থাকা Inventory দেখানো হচ্ছে।')});
 }
 function getRec(it){return it.rec?Promise.resolve(it.rec):fetchRec(it.id)}
@@ -434,19 +489,32 @@ function openSession(rec,noArch){
   return (noArch?Promise.resolve(true):archiveCurrent()).then(function(){
     S={meta:rec.meta||{name:rec.name,id:rec.id},rows:rec.rows,counts:rec.counts||{},extras:rec.extras||{},log:rec.log||[]};S.meta.id=rec.id;
     resetCursor();saveRows();saveCounts();put(K.log,S.log.slice(-5000));active='';renderAll();setView('list');
-    if(cloudOn){if(rec.cloud){put(FL+rec.id,1);return rebuildFromCloud().catch(function(){})}adoptLocal(S.counts,S.meta.done);flushSoon()}
+    if(cloudOn){if(rec.cloud){put(FL+rec.id,1);return rebuildFromCloud().catch(function(){})}adoptLocal(S.counts,S.meta.done);pushSession();flushSoon()}
   });
 }
 
 /* ---------- online save: every scan is an event; counts are the sum of events from all computers ---------- */
-var CFG=window.INV_CLOUD||null,cloudOn=!!(CFG&&CFG.url&&CFG.key),OB='arjoCount.outbox',FL='arjoCount.cloud.',LISTQ='inv_sessions?select=id,name,created_at,updated_at,meta&order=created_at.desc';
+var CFG=window.INV_CLOUD||null,cloudOn=!!(CFG&&CFG.url&&CFG.key),OB='arjoCount.outbox',FL='arjoCount.cloud.';
 var DEV=get('arjoCount.dev');if(!DEV){DEV='d'+Math.random().toString(36).slice(2,10);put('arjoCount.dev',DEV)}
 var outbox=(cloudOn&&get(OB))||[],mine={},seen={},lastId=0,online=true,cloudReady=false,initBusy=false,flushing=false,upOk={},cloudList=[],base=null,dismissed={},tick=0;
 function resetCursor(){seen={};lastId=0}
-function api(path,opt){
-  opt=opt||{};var h={apikey:CFG.key,Authorization:'Bearer '+CFG.key,'Content-Type':'application/json'};if(opt.prefer)h.Prefer=opt.prefer;
-  return fetch(CFG.url+'/rest/v1/'+path,{method:opt.method||'GET',headers:h,body:opt.body?JSON.stringify(opt.body):undefined,cache:'no-store'}).then(function(r){
-    return r.text().then(function(t){if(!r.ok)throw new Error(r.status+' '+t.slice(0,200));return t?JSON.parse(t):null})});
+var AUTH=cloudOn?get('arjoCount.auth'):null;
+function isAdmin(){return !cloudOn||!!(AUTH&&AUTH.user&&AUTH.user.role==='admin')}
+function rpc(fn,args,noTok){
+  var b=Object.assign({},args||{});if(!noTok)b.p_token=AUTH?AUTH.token:'';
+  return fetch(CFG.url+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:CFG.key,Authorization:'Bearer '+CFG.key,'Content-Type':'application/json'},body:JSON.stringify(b),cache:'no-store'}).then(function(r){
+    return r.text().then(function(t){
+      if(!r.ok){var m='';try{m=JSON.parse(t).message||''}catch(e){}if(m==='AUTH'&&!noTok)authLost();var er=new Error(m||('HTTP '+r.status));er.http=r.status;throw er}
+      return t?JSON.parse(t):null})});
+}
+function listSessions(){return rpc('app_sessions')}
+function authLost(){if(!AUTH)return;AUTH=null;try{localStorage.removeItem('arjoCount.auth')}catch(e){}showLogin('আপনার লগইনের মেয়াদ শেষ। আবার লগইন করুন।')}
+function byOf(ev){return ev.device&&String(ev.device).indexOf('/')>0?String(ev.device).split('/')[0]:(mine[ev.cid]&&AUTH&&AUTH.user?AUTH.user.username:'')}
+function restrictRows(){
+  if(isAdmin()||!AUTH)return;var ok={};(AUTH.user.locs||[]).forEach(function(l){ok[l]=1});
+  var n=S.rows.length;S.rows=S.rows.filter(function(r){return ok[r.l]});if(S.rows.length===n)return;
+  Object.keys(S.counts).forEach(function(l){if(!ok[l])delete S.counts[l]});Object.keys(S.extras).forEach(function(l){if(!ok[l])delete S.extras[l]});
+  S.log=S.log.filter(function(e){return ok[e.l]});saveRows();saveCounts();put(K.log,S.log.slice(-5000));active='';renderAll();
 }
 function setSync(){
   var el=$('sync'),n=outbox.length;
@@ -477,9 +545,9 @@ function fold(ev,st){
   if(ev.kind==='reset'){st.counts[l]={};st.extras[l]=[];if(st.log)for(var i=st.log.length-1;i>=0;i--)if(st.log[i].l===l)st.log.splice(i,1);return}
   if(ev.kind==='done'){st.done[l]=d>0;return}
   var x=mine[ev.cid]?0:1;
-  if(ev.kind==='clear'){delete C[k];if(st.log)st.log.push({ts:ts,l:l,s:ev.sku,d:0,m:1,x:x});return}
+  if(ev.kind==='clear'){delete C[k];if(st.log)st.log.push({ts:ts,l:l,s:ev.sku,d:0,m:1,x:x,by:byOf(ev)});return}
   C[k]=[(C[k]?C[k][0]:0)+d,ts];
-  if(st.log)st.log.push({ts:ts,l:l,s:ev.sku,d:d,m:ev.kind==='manual'?1:0,u:ev.kind==='undo'?1:0,r:ev.kind==='undo'?1:0,p:1,x:x});
+  if(st.log)st.log.push({ts:ts,l:l,s:ev.sku,d:d,m:ev.kind==='manual'?1:0,u:ev.kind==='undo'?1:0,r:ev.kind==='undo'?1:0,p:1,x:x,by:byOf(ev)});
   if(!(st.rowIdx[l]&&st.rowIdx[l][k])&&!(st.extras[l]||[]).some(function(e){return e.s.toUpperCase()===k})){
     var o=st.allIdx[k],inf=ev.info||{};(st.extras[l]=st.extras[l]||[]).push({s:o?o.s:(inf.s||ev.sku),t:o?o.t:(inf.t||'অজানা কোড'),v:o?o.v:'',c:o?o.c:'',u:o?(o.u||0):0});
   }
@@ -487,11 +555,11 @@ function fold(ev,st){
 function foldAll(rows,evs){var ix=idxOf(rows),st={counts:{},extras:{},done:{},rowIdx:ix.rowIdx,allIdx:ix.allIdx,log:[]};evs.forEach(function(e){fold(e,st)});return st}
 async function fetchEvents(sid){
   var all=[],off=0;
-  for(;;){var b=await api('inv_events?select=id,cid,loc,sku,delta,kind,ts,info&session_id=eq.'+encodeURIComponent(sid)+'&order=id.asc&limit=1000&offset='+off);all=all.concat(b);if(b.length<1000)break;off+=1000}
+  for(;;){var b=await rpc('app_events',{p_sid:sid,p_after:0,p_limit:1000,p_offset:off});all=all.concat(b);if(b.length<1000)break;off+=1000}
   return all;
 }
 async function fetchRec(id){
-  var r=await api('inv_sessions?id=eq.'+encodeURIComponent(id)+'&select=id,name,created_at,updated_at,meta,rows');if(!r||!r.length)throw new Error('not found');
+  var r1=await rpc('app_session_get',{p_id:id});if(!r1)throw new Error('not found');var r=[r1];
   var evs=await fetchEvents(id),st=foldAll(r[0].rows,evs),m=Object.assign({},r[0].meta||{},{id:id,name:r[0].name,done:st.done});delete m.sum;
   return {id:id,name:r[0].name,savedAt:Date.parse(r[0].updated_at)||Date.now(),meta:m,rows:r[0].rows,counts:st.counts,extras:st.extras,log:st.log,cloud:1};
 }
@@ -504,14 +572,18 @@ async function rebuildFromCloud(){
   saveRows();saveCounts();put(K.log,S.log.slice(-5000));renderAll();setSync();
 }
 async function ensureSession(sid){
-  if(upOk[sid])return;var body;
-  if(sid===S.meta.id)body={id:sid,name:S.meta.name||'Inventory',meta:S.meta,rows:S.rows,created_at:new Date(S.meta.loaded||Date.now()).toISOString()};
+  if(upOk[sid])return;var body=null;
+  if(sid===S.meta.id)body={p_id:sid,p_name:S.meta.name||'Inventory',p_meta:S.meta,p_rows:S.rows,p_created:new Date(S.meta.loaded||Date.now()).toISOString()};
   else{
     var rec=await dbDo('readonly',function(st){return st.get(sid)});
-    if(rec&&rec.rows)body={id:sid,name:rec.name||'Inventory',meta:rec.meta||{},rows:rec.rows,created_at:new Date((rec.meta&&rec.meta.loaded)||rec.savedAt||Date.now()).toISOString()};
-    else{var ex=await api('inv_sessions?select=id&id=eq.'+encodeURIComponent(sid));if(!ex.length){outbox=outbox.filter(function(e){return e.session_id!==sid});put(OB,outbox);return}upOk[sid]=1;return}
+    if(rec&&rec.rows)body={p_id:sid,p_name:rec.name||'Inventory',p_meta:rec.meta||{},p_rows:rec.rows,p_created:new Date((rec.meta&&rec.meta.loaded)||rec.savedAt||Date.now()).toISOString()};
   }
-  await api('inv_sessions?on_conflict=id',{method:'POST',prefer:'resolution=ignore-duplicates,return=minimal',body:body});upOk[sid]=1;
+  if(body){await rpc('app_session_create',body);if(sid===S.meta.id&&!isAdmin())restrictRows()}
+  upOk[sid]=1;
+}
+function pushSession(){
+  var sid=S.meta.id;if(!cloudOn||!AUTH||!cloudReady||!sid||!S.rows.length||upOk[sid]||cloudList.some(function(c){return c.id===sid}))return Promise.resolve();
+  return ensureSession(sid).then(function(){online=true;setSync()},function(e){if(!e||!e.http)online=false;setSync()});
 }
 var flushT=0;function flushSoon(){clearTimeout(flushT);flushT=setTimeout(flush,150)}
 async function flush(){
@@ -520,18 +592,18 @@ async function flush(){
     await ensureSession(sid);
     var batch=outbox.filter(function(e){return e.session_id===sid}).slice(0,300);
     if(batch.length){
-      await api('inv_events?on_conflict=cid',{method:'POST',prefer:'resolution=ignore-duplicates,return=minimal',body:batch});
+      await rpc('app_events_add',{p_events:batch});
       var sent={};batch.forEach(function(e){sent[e.cid]=1});outbox=outbox.filter(function(e){return !sent[e.cid]});put(OB,outbox);
     }
     online=true;touchMeta();
-  }catch(e){online=false;delete upOk[sid]}
+  }catch(e){
+    if(e&&e.message==='NOSESSION'&&sid!==S.meta.id){outbox=outbox.filter(function(x){return x.session_id!==sid});put(OB,outbox)}
+    else{if(!e||!e.http)online=false;delete upOk[sid]}
+  }
   flushing=false;setSync();if(outbox.length&&online)flushSoon();
 }
 var metaT=0;function touchMeta(){
-  clearTimeout(metaT);metaT=setTimeout(function(){
-    var m=Object.assign({},S.meta,{sum:sessionRecord().sum});
-    api('inv_sessions?id=eq.'+encodeURIComponent(S.meta.id),{method:'PATCH',prefer:'return=minimal',body:{meta:m,name:S.meta.name||'Inventory',updated_at:new Date().toISOString()}}).catch(function(){});
-  },4000);
+  clearTimeout(metaT);metaT=setTimeout(function(){if(S.meta.id)rpc('app_touch',{p_sid:S.meta.id}).catch(function(){})},6000);
 }
 function applyRemote(evs){
   var st={counts:S.counts,extras:S.extras,done:S.meta.done||(S.meta.done={}),rowIdx:rowIdx,allIdx:allMap,log:S.log},struct=false,keys={};
@@ -548,46 +620,323 @@ function checkNewer(list){
   }else $('newer').hidden=true;
 }
 async function cloudInit(){
-  if(initBusy)return;initBusy=true;
+  if(initBusy||!AUTH)return;initBusy=true;
   try{
-    var list=await api(LISTQ);cloudList=list;online=true;
-    var sid=S.meta.id,inCloud=list.some(function(c){return c.id===sid});
-    if(!get(FL+sid)){
+    var me=await rpc('app_me');
+    if(JSON.stringify(me)!==JSON.stringify(AUTH.user)){AUTH.user=me;put('arjoCount.auth',AUTH);showWho()}
+    var list=await listSessions();cloudList=list;online=true;
+    var sid=S.meta.id,inCloud=!!sid&&list.some(function(c){return c.id===sid});
+    if(inCloud)restrictRows();
+    if(!(sid&&get(FL+sid))){
       var has=base&&Object.keys(base.c).some(function(l){return Object.keys(base.c[l]||{}).length>0});
       if(!inCloud&&!has&&list.length){
-        var rec=await fetchRec(list[0].id);outbox.forEach(function(e){if(e.session_id===sid)e.session_id=rec.id});put(OB,outbox);
+        var rec=await fetchRec(list[0].id);if(sid){outbox.forEach(function(e){if(e.session_id===sid)e.session_id=rec.id});put(OB,outbox)}
         await openSession(rec,true);
       }else if(inCloud){put(FL+sid,1);await rebuildFromCloud()}
-      else adoptLocal(base?base.c:S.counts,base?base.d:S.meta.done);
+      else if(S.rows.length)adoptLocal(base?base.c:S.counts,base?base.d:S.meta.done);
     }else if(inCloud)await rebuildFromCloud();
     cloudReady=true;
-  }catch(e){online=false}
-  initBusy=false;setSync();if(cloudReady)flush();
+    if(!S.rows.length)$('reportInfo').textContent='আপনার লোকেশনের কোনো Inventory নেই। নতুন Inventory রিপোর্ট আপলোড করুন।';
+  }catch(e){if(!e||!e.http)online=false}
+  initBusy=false;setSync();if(cloudReady){pushSession();flush()}
 }
 async function poll(){
+  if(!AUTH)return;
   if(!cloudReady){await cloudInit();return}
   var sid=S.meta.id;
   try{
+    if(!sid){if(++tick%3===0){var l0=await listSessions();if(l0.length){cloudReady=false}}online=true;setSync();return}
     var more=true;
     while(more){
-      var evs=await api('inv_events?select=id,cid,loc,sku,delta,kind,ts,info&session_id=eq.'+encodeURIComponent(sid)+'&id=gt.'+Math.max(0,lastId-300)+'&order=id.asc&limit=1000');
+      var evs=await rpc('app_events',{p_sid:sid,p_after:Math.max(0,lastId-300),p_limit:1000,p_offset:0});
       if(sid!==S.meta.id)return;
       var fresh=evs.filter(function(e){return !seen[e.id]});fresh.forEach(function(e){seen[e.id]=1;if(e.id>lastId)lastId=e.id});
       var remote=fresh.filter(function(e){return !mine[e.cid]});if(remote.length)applyRemote(remote);
       more=evs.length===1000&&fresh.length>0;
     }
-    if(++tick%6===0)checkNewer(await api(LISTQ));
+    if(++tick%6===0)checkNewer(await listSessions());
     online=true;
-  }catch(e){online=false}
-  setSync();flush();
+  }catch(e){if(!e||!e.http)online=false}
+  setSync();pushSession();flush();
 }
 function pollLoop(){poll().catch(function(){}).then(function(){setTimeout(pollLoop,2500)})}
 function cloudStart(){
-  booting=false;setSync();if(!cloudOn)return;
+  booting=false;setSync();if(!cloudOn||!AUTH)return;
   outbox.forEach(function(e){mine[e.cid]=1});
   if(!get(FL+S.meta.id))base={c:JSON.parse(JSON.stringify(S.counts||{})),d:Object.assign({},S.meta.done||{})};
   pollLoop();
 }
+
+/* ---------- login, logout, users ---------- */
+var bootMode=false,ERR={BADLOGIN:'ইউজার নাম বা পাসওয়ার্ড ভুল।',BADNAME:'ইউজার নাম ইংরেজি ছোট অক্ষর বা সংখ্যায় লিখুন (২ থেকে ৩০ অক্ষর, ফাঁকা ছাড়া)।',BADPASS:'পাসওয়ার্ড কমপক্ষে ৪ অক্ষরের হতে হবে।',EXISTS:'Admin আগেই তৈরি হয়েছে। লগইন করুন।',LASTADMIN:'অন্তত একজন চালু Admin থাকতেই হবে।',SELF:'নিজের অ্যাকাউন্ট নিজে মুছতে পারবেন না।',FORBIDDEN:'এই কাজ শুধু Admin করতে পারে।'};
+function errText(e){return (e&&ERR[e.message])||((e&&e.http)?'কাজটি হয়নি। আবার চেষ্টা করুন।':'ইন্টারনেট সংযোগ পাওয়া যাচ্ছে না। আবার চেষ্টা করুন।')}
+function showWho(){
+  if(!cloudOn||!AUTH)return;var u=AUTH.user;
+  $('who').hidden=false;$('who').textContent=(u.display||u.username)+' · '+(u.role==='admin'?'Admin':(u.locs||[]).join(', ')||'কোনো লোকেশন নেই');
+  $('btnLogout').hidden=false;$('vUsers').hidden=u.role!=='admin';
+}
+function showLogin(msg){
+  $('login').hidden=false;$('loginErr').textContent='';$('loginMsg').textContent=msg||'লগইন করুন';
+  rpc('app_state',null,true).then(function(st){
+    bootMode=!st.has_users;$('lgPass2Wrap').hidden=!bootMode;
+    if(bootMode){$('loginMsg').textContent='প্রথমবার: Admin অ্যাকাউন্ট তৈরি করুন। এই নাম ও পাসওয়ার্ড মনে রাখুন।';$('lgBtn').textContent='Admin তৈরি করুন'}
+    else $('lgBtn').textContent='লগইন';
+  }).catch(function(){$('loginErr').textContent='ইন্টারনেট সংযোগ পাওয়া যাচ্ছে না।'});
+  $('lgUser').focus();
+}
+function clearLocal(){
+  [K.rows,K.counts,K.log].forEach(function(k){try{localStorage.removeItem(k)}catch(e){}});
+  return dbDo('readwrite',function(st){return st.clear()});
+}
+$('loginForm').addEventListener('submit',function(e){
+  e.preventDefault();var un=$('lgUser').value.trim(),pw=$('lgPass').value;$('loginErr').textContent='';
+  if(!un||!pw){$('loginErr').textContent='ইউজার নাম ও পাসওয়ার্ড লিখুন।';return}
+  if(bootMode&&pw!==$('lgPass2').value){$('loginErr').textContent='দুই ঘরের পাসওয়ার্ড মিলছে না।';return}
+  $('lgBtn').disabled=true;
+  rpc(bootMode?'app_bootstrap':'app_login',{p_username:un,p_password:pw},true).then(function(res){
+    var prev=get('arjoCount.user'),nm=res.user.username;
+    var wipe=prev!==nm&&!(prev==null&&res.user.role==='admin');
+    return (wipe?clearLocal():Promise.resolve()).then(function(){put('arjoCount.user',nm);put('arjoCount.auth',res);location.reload()});
+  }).catch(function(er){$('lgBtn').disabled=false;$('loginErr').textContent=errText(er);if(er&&er.message==='EXISTS')showLogin('')});
+});
+$('btnLogout').onclick=function(){
+  var go=function(){var tk=AUTH&&AUTH.token;try{localStorage.removeItem('arjoCount.auth')}catch(e){}
+    (tk?rpc('app_logout',{p_token:tk},true).catch(function(){}):Promise.resolve()).then(function(){location.reload()})};
+  if(outbox.length)ask('লগআউট করবেন?',outbox.length+' টি স্ক্যান এখনও অনলাইনে যায়নি। ইন্টারনেট ঠিক হলে আবার লগইন করলে সেগুলো চলে যাবে।',[{label:'বাতিল',cls:'primary'},{label:'লগআউট',fn:go}]);
+  else go();
+};
+var uCache=[],uEdit=null;
+function uReset(){uEdit=null;$('uName').value='';$('uName').readOnly=false;$('uDisp').value='';$('uPass').value='';$('uPass').placeholder='পাসওয়ার্ড';$('uRole').value='user';$('uActive').checked=true;$('uErr').textContent='';[].forEach.call(document.querySelectorAll('#uLocs input'),function(c){c.checked=false})}
+function renderUsers(){
+  if(!cloudOn||!isAdmin())return;
+  Promise.all([rpc('app_users_list'),rpc('app_locations')]).then(function(r){
+    uCache=r[0];var all={},names=[];r[1].concat(locs).forEach(function(l){if(!all[l]){all[l]=1;names.push(l)}});
+    var keep={};[].forEach.call(document.querySelectorAll('#uLocs input:checked'),function(c){keep[c.value]=1});
+    $('uLocs').innerHTML='<b>লোকেশন:</b> '+names.map(function(l){return '<label><input type="checkbox" value="'+esc(l)+'"'+(keep[l]?' checked':'')+'> '+esc(l)+'</label>'}).join('');
+    $('uBody').innerHTML=uCache.map(function(u,i){return '<tr><td class="sku">'+esc(u.username)+'</td><td>'+esc(u.display)+'</td><td>'+(u.role==='admin'?'Admin':'User')+'</td><td>'+(u.role==='admin'?'সব লোকেশন':esc((u.locs||[]).join(', '))||'<span class="pill short">কোনো লোকেশন নেই</span>')+'</td><td>'+(u.active?'<span class="pill ok">চালু</span>':'<span class="pill none">বন্ধ</span>')+'</td><td class="acts"><button class="btn small" data-a="edit" data-i="'+i+'">বদলান</button><button class="btn small danger" data-a="del" data-i="'+i+'">মুছুন</button></td></tr>'}).join('');
+  }).catch(function(e){$('uErr').textContent=errText(e)});
+}
+$('uNew').onclick=uReset;
+$('uBody').addEventListener('click',function(e){
+  var b=e.target.closest('button');if(!b)return;var u=uCache[+b.dataset.i];if(!u)return;
+  if(b.dataset.a==='edit'){uEdit=u.username;$('uName').value=u.username;$('uName').readOnly=true;$('uDisp').value=u.display||'';$('uPass').value='';$('uPass').placeholder='নতুন পাসওয়ার্ড (খালি রাখলে আগেরটাই থাকবে)';$('uRole').value=u.role;$('uActive').checked=!!u.active;$('uErr').textContent='';
+    [].forEach.call(document.querySelectorAll('#uLocs input'),function(c){c.checked=(u.locs||[]).indexOf(c.value)>=0})}
+  if(b.dataset.a==='del')ask('ইউজার মুছবেন?','"'+u.username+'" আর লগইন করতে পারবে না। তার আগের স্ক্যানগুলো থেকে যাবে।',[{label:'বাতিল'},{label:'মুছে ফেলুন',cls:'danger',fn:function(){rpc('app_user_delete',{p_username:u.username}).then(function(){uReset();renderUsers()},function(er){$('uErr').textContent=errText(er)})}}]);
+});
+$('uForm').addEventListener('submit',function(e){
+  e.preventDefault();var ls=[];[].forEach.call(document.querySelectorAll('#uLocs input:checked'),function(c){ls.push(c.value)});
+  var role=$('uRole').value;$('uErr').textContent='';
+  if(role==='user'&&!ls.length){$('uErr').textContent='User-এর জন্য অন্তত একটা লোকেশনে টিক দিন।';return}
+  rpc('app_user_save',{p_username:$('uName').value,p_password:$('uPass').value,p_role:role,p_locs:ls,p_active:$('uActive').checked,p_display:$('uDisp').value.trim()||$('uName').value.trim()})
+    .then(function(){toast('ইউজার সেভ হয়েছে');uReset();renderUsers()},function(er){$('uErr').textContent=errText(er)});
+});
+
+/* ---------- language: Bangla (default) or English ---------- */
+var LANG=get('arjoCount.lang')==='en'?'en':'bn';
+var EN=[
+['টি পণ্য এখনও স্ক্যান হয়নি। Count শেষ করলে সেগুলোর Physical Qty ০ ধরা হবে, আর পুরো Qty গরমিল (কম) হিসেবে Difference রিপোর্টে উঠবে।','items are not scanned yet. If you finish the count, their Physical Qty is taken as 0 and their full Qty goes to the Difference report as Short.'],
+['ভুল হলে পরে "গণনা আবার চালু করুন" চেপে ফেরানো যাবে।','If this was a mistake, press "Reopen count" to go back.'],
+['প্রতিটা Inventory আলাদা করে তারিখ ও সময়সহ অনলাইনে সেভ থাকে, সব কম্পিউটার থেকে দেখা যায়। পুরোনোটা খুলে আবার স্ক্যান করে গণনা চালানো যায়।','Each Inventory is saved online separately with its date and time and can be seen from every computer. You can open an old one and keep scanning.'],
+['এখনকার রিপোর্ট ও গণনা "Inventory তালিকা"-তে আলাদা করে তারিখ ও সময়সহ সেভ থাকবে, তারপর এই নতুন রিপোর্ট দিয়ে গণনা শুরু হবে।','The current report and count stay saved separately in the "Inventory list" with date and time. Counting then starts with this new report.'],
+['প্রতিটা Inventory আলাদা করে তারিখ ও সময়সহ এখানে সেভ থাকে (এই ব্রাউজারে)। পুরোনোটা খুলে আবার স্ক্যান করে গণনা চালানো যায়।','Each Inventory is saved here separately with its date and time (in this browser). You can open an old one and keep scanning.'],
+['ইউজার ও লোকেশনের অনুমতি। Admin সব লোকেশন দেখতে ও সব কিছু করতে পারে। User শুধু টিক দেওয়া লোকেশন দেখতে ও গুনতে পারে।','Users and location access. An Admin sees every location and can do everything. A User can see and count only the ticked locations.'],
+['এই ফাইলে SKU, Location, Qty কলামসহ কোনো টেবিল পাওয়া যায়নি। Current Inventory Report-এর PDF বা Excel দিন।','No table with SKU, Location and Qty columns was found in this file. Use the PDF or Excel of the Current Inventory Report.'],
+['এখনও কিছু স্ক্যান হয়নি। স্ক্যানার দিয়ে পণ্যের বারকোড স্ক্যান করলে Physical Qty-তে ১ করে যোগ হবে।','Nothing scanned yet. Each barcode scan adds 1 to Physical Qty.'],
+['এই ব্রাউজারে আগের রিপোর্ট সেভ করা গেল না। আগে "Excel ডাউনলোড" করে নিন, তারপর আবার আপলোড করুন।','The previous report could not be saved in this browser. Download the Excel first, then upload again.'],
+['খুলে আবার স্ক্যান করে গণনা চালাতে পারবেন। এখনকার গণনা তালিকায় আলাদা করে সেভ থাকবে।','will open so you can keep scanning. The current count stays saved separately in the list.'],
+['এই ব্রাউজারে গণনা সেভ হচ্ছে না। পেজ বন্ধ করার আগে অবশ্যই Excel ডাউনলোড করে রাখুন।','This browser is not saving the count. Download the Excel before closing the page.'],
+['টি স্ক্যান এখনও অনলাইনে যায়নি। ইন্টারনেট ঠিক হলে আবার লগইন করলে সেগুলো চলে যাবে।','scans have not been sent online yet. They will be sent when you log in again with internet.'],
+['ইউজার নাম ইংরেজি ছোট অক্ষর বা সংখ্যায় লিখুন (২ থেকে ৩০ অক্ষর, ফাঁকা ছাড়া)।','Write the user name in small English letters or numbers (2 to 30 characters, no spaces).'],
+['এই ব্রাউজারে Inventory সেভ করা যাচ্ছে না। প্রতিবার Excel ডাউনলোড করে রাখুন।','This browser cannot save Inventories. Download the Excel every time.'],
+['আপনার লোকেশনের কোনো Inventory নেই। নতুন Inventory রিপোর্ট আপলোড করুন।','There is no Inventory for your location. Upload a new Inventory report.'],
+['প্রথমবার: Admin অ্যাকাউন্ট তৈরি করুন। এই নাম ও পাসওয়ার্ড মনে রাখুন।','First time: create the Admin account. Remember this name and password.'],
+['রিপোর্ট লোড হয়েছে। উপরে লোকেশন বেছে নিয়ে স্ক্যান শুরু করুন।','Report loaded. Pick a location above and start scanning.'],
+['ইন্টারনেট নেই। এই কম্পিউটারে সেভ থাকা Inventory দেখানো হচ্ছে।','No internet. Showing the Inventories saved on this computer.'],
+['লোকেশনের সব Physical Qty মুছে যাবে। এটা আর ফেরানো যাবে না।','location: all Physical Qty will be deleted. This cannot be undone.'],
+['আর লগইন করতে পারবে না। তার আগের স্ক্যানগুলো থেকে যাবে।','will no longer be able to log in. Their earlier scans stay.'],
+['ইন্টারনেট সংযোগ পাওয়া যাচ্ছে না। আবার চেষ্টা করুন।','No internet connection. Try again.'],
+['কোনো রিপোর্ট লোড নেই। Inventory রিপোর্ট আপলোড করুন।','No report loaded. Upload an Inventory report.'],
+['আগের রিপোর্ট সেভ হয়েছে, নতুন রিপোর্ট লোড হয়েছে','Previous report saved, new report loaded'],
+['আনা যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।','Could not load it. Check the internet and try again.'],
+['নতুন পাসওয়ার্ড (খালি রাখলে আগেরটাই থাকবে)','New password (leave empty to keep the old one)'],
+['এখানে স্ক্যান করুন বা কোড লিখে Enter চাপুন','Scan here, or type a code and press Enter'],
+['User-এর জন্য অন্তত একটা লোকেশনে টিক দিন।','Tick at least one location for a User.'],
+['আপনার লগইনের মেয়াদ শেষ। আবার লগইন করুন।','Your login has expired. Log in again.'],
+['সেভ করা যায়নি। Excel ডাউনলোড করে রাখুন।','Could not save. Download the Excel.'],
+['নিজের অ্যাকাউন্ট নিজে মুছতে পারবেন না।','You cannot delete your own account.'],
+['পাসওয়ার্ড কমপক্ষে ৪ অক্ষরের হতে হবে।','The password must be at least 4 characters.'],
+['এই ফাইলে আগের Physical Qty আছে (','This file has earlier Physical Qty ('],
+['। এখন স্ক্যান করে গণনা চালাতে পারেন।','. You can keep scanning now.'],
+['ইউজার নাম (ইংরেজিতে, যেমন mirpur1)','User name (in English, e.g. mirpur1)'],
+['Admin আগেই তৈরি হয়েছে। লগইন করুন।','An Admin already exists. Log in.'],
+['এই কোড রিপোর্টের কোনো লোকেশনে নেই।','This code is not in any location of the report.'],
+['ইন্টারনেট সংযোগ পাওয়া যাচ্ছে না।','No internet connection.'],
+['বারকোড ঠিকমতো পড়েছে কি না দেখুন।','Check that the barcode was read correctly.'],
+['অন্তত একজন চালু Admin থাকতেই হবে।','At least one active Admin is required.'],
+['গোনা পণ্যের মধ্যে কোনো গরমিল নেই।','No differences among the counted items.'],
+['ডাউনলোড হয়নি। আবার চেষ্টা করুন।','Download failed. Try again.'],
+[')। অন্য ফাইল দিয়ে চেষ্টা করুন।','). Try another file.'],
+['লাইন)। সেগুলোও ফিরিয়ে আনা হবে।','lines). They will be restored too.'],
+['এখনও কোনো Inventory সেভ হয়নি।','No Inventory saved yet.'],
+['কাজটি হয়নি। আবার চেষ্টা করুন।','That did not work. Try again.'],
+['আনা যায়নি। আবার চেষ্টা করুন।','Could not load it. Try again.'],
+['ইউজার নাম ও পাসওয়ার্ড লিখুন।','Enter the user name and password.'],
+['দুই ঘরের পাসওয়ার্ড মিলছে না।','The two passwords do not match.'],
+['নতুন Inventory রিপোর্ট আপলোড','Upload new Inventory report'],
+['এই কাজ শুধু Admin করতে পারে।','Only an Admin can do this.'],
+['ইউজার নাম বা পাসওয়ার্ড ভুল।','Wrong user name or password.'],
+['নতুন Inventory খোলা হয়েছে:','New Inventory opened:'],
+['নতুন Inventory শুরু হয়েছে:','A new Inventory has started:'],
+['গোনা হয়নি এমন পণ্যও দেখাও','Also show items not counted'],
+['এই ফিল্টারে কোনো পণ্য নেই।','No items in this filter.'],
+['এর গণনা আবার চালু হয়েছে','count reopened'],
+['নিট Difference (কম − বেশি)','Net Difference (Short − Excess)'],
+['বাতিল করার মতো স্ক্যান নেই','No scan to undo'],
+['Item wise (পণ্য অনুযায়ী)','Item wise'],
+['এখনকার গণনা এখনই সেভ করুন','Save the current count now'],
+['Excel ফাইল ডাউনলোড হচ্ছে','Excel file is downloading'],
+['এই লোকেশনের রিপোর্টে নেই','Not in the report for this location'],
+['User (নির্দিষ্ট লোকেশন)','User (selected locations)'],
+['নতুন রিপোর্ট লোড করবেন?','Load the new report?'],
+[') স্থায়ীভাবে মুছে যাবে',') will be deleted permanently'],
+['Difference wise (গরমিল)','Difference wise'],
+['আগের রিপোর্ট সেভ হয়নি','Previous report was not saved'],
+['প্রতি স্ক্যানে যোগ হবে','Add per scan'],
+['এখনকার গণনা সেভ হয়েছে','Current count saved'],
+['এই লোকেশনের গণনা মুছুন','Clear this location\'s count'],
+['PDF পড়া হচ্ছে… পৃষ্ঠা','Reading PDF… page'],
+['Excel ফাইল তৈরি হয়েছে','Excel file created'],
+[', সব কম্পিউটার থেকেই।',', from every computer.'],
+['তবুও এই লোকেশনে গুনুন','Count it in this location anyway'],
+['পাসওয়ার্ড আবার লিখুন','Repeat the password'],
+['এর Count শেষ করবেন?',': finish the count?'],
+['এর Count শেষ হয়েছে','count finished'],
+['· গণনা শেষ করা হয়েছে','· count finished'],
+['Inventory আনা হচ্ছে…','Loading Inventory…'],
+['PDF reader লোড হয়নি','PDF reader did not load'],
+['এই Inventory খুলবেন?','Open this Inventory?'],
+['ফাইলটি খোলা যায়নি (','The file could not be opened ('],
+['রিপোর্ট পড়া যায়নি','Could not read the report'],
+['বারকোড স্ক্যান করুন','Scan barcode'],
+['শুধু এই ডিভাইসে সেভ','Saved on this device only'],
+['গণনা আবার চালু করুন','Reopen count'],
+['রিপোর্ট লোড হচ্ছে…','Loading report…'],
+['পিস পাওয়া গেছে।','pcs found.'],
+['মোট বেশি (Excess):','Total Excess:'],
+['গোনা হয়েছে (SKU)','Counted (SKU)'],
+['SKU বা নাম খুঁজুন','Search SKU or name'],
+['ফাইল পড়তে সমস্যা','Problem reading the file'],
+['সব লোকেশনের Excel','Excel: all locations'],
+['শেষ স্ক্যান বাতিল','Undo last scan'],
+['ফাইল পড়া হচ্ছে…','Reading file…'],
+['ইউজার সেভ হয়েছে','User saved'],
+['Inventory তালিকা','Inventory list'],
+['সব লোকেশন একসাথে','All locations together'],
+['খুলে গণনা করুন','Open and count'],
+['Admin তৈরি করুন','Create Admin'],
+['কোনো লোকেশন নেই','No location'],
+['টি পাঠানো হচ্ছে','sending'],
+['অনলাইন সেভ চালু','Online save on'],
+['মোট কম (Short):','Total Short:'],
+['Admin (সব কিছু)','Admin (everything)'],
+['না, এখানেই থাকি','No, stay here'],
+['টি পাঠানো বাকি','waiting to send'],
+['ARJO স্টক গণনা','ARJO Stock Count'],
+['Count শেষ করুন','Finish count'],
+['Excel ডাউনলোড:','Excel download:'],
+['শুধু এই লোকেশন','This location only'],
+['নিট Difference','Net Difference'],
+['তবুও লোড করুন','Load anyway'],
+['ইউজার মুছবেন?','Delete user?'],
+['Excel ডাউনলোড','Excel download'],
+['বেশি (Excess)','Excess'],
+['ইন্টারনেট নেই','No internet'],
+['বাতিল হয়েছে:','Undone:'],
+['খোলা হয়েছে:','Opened:'],
+['লগআউট করবেন?','Log out?'],
+['মুছে ফেলবেন?','Delete?'],
+['রিপোর্টে নেই','Not in report'],
+['গণনা মুছবেন?','Clear the count?'],
+['· গোনা বাকি','· not counted'],
+['পণ্য তালিকা','Item list'],
+['সাম্প্রতিক:','Recent:'],
+['শেষ স্ক্যান','Last scan'],
+['মুছে ফেলুন','Delete'],
+['নতুন ইউজার','New user'],
+['পাসওয়ার্ড','Password'],
+['কম (Short)','Short'],
+['গোনা হয়নি','Not counted'],
+['ইউজার নাম','User name'],
+['লগইন করুন','Log in'],
+['নিট গরমিল','Net difference'],
+['লাইন, মোট','lines, total'],
+['অজানা কোড','Unknown code'],
+['Count শেষ','Finish count'],
+['সব লোকেশন','All locations'],
+['সেভ করুন','Save'],
+['এখন চলছে','Current'],
+['লোড করুন','Load'],
+['পুরো নাম','Full name'],
+['এতে যান','Go to it'],
+['রিপোর্ট','Reports'],
+['শেষ সেভ','Last saved'],
+['টি পণ্য','items'],
+['লোকেশন:','Location:'],
+['ঠিক আছে','OK'],
+['লোকেশন','Location'],
+['অবস্থা','Status'],
+['মিলেছে','Matched'],
+['বদলান','Edit'],
+['মুছুন','Delete'],
+['খুলুন','Open'],
+['· শেষ','· done'],
+['ইউজার','Users'],
+['লগআউট','Log out'],
+['বাতিল','Cancel'],
+['শুরু','Started'],
+['লাইন','lines'],
+['বন্ধ','Off'],
+['বেশি','Excess'],
+['লগইন','Log in'],
+['চালু','Active'],
+['ধরন','Type'],
+['পিস','pcs'],
+['মোট','Total'],
+['নাম','Name'],
+['কম','Short'],
+['সব','All']
+];
+EN.sort(function(a,b){return b[0].length-a[0].length});
+var BNRE=/[\u0980-\u09FF]/;
+function tr(s){
+  if(LANG!=='en'||!s||!BNRE.test(s))return s;
+  for(var i=0;i<EN.length;i++){
+    var k=EN[i][0],from=0,at;
+    while((at=s.indexOf(k,from))>=0){
+      var b=s.charAt(at-1),a=s.charAt(at+k.length);
+      if((b&&BNRE.test(b)&&BNRE.test(k.charAt(0)))||(a&&BNRE.test(a)&&BNRE.test(k.charAt(k.length-1)))){from=at+1;continue}
+      s=s.slice(0,at)+EN[i][1]+s.slice(at+k.length);from=at+EN[i][1].length;
+    }
+    if(!BNRE.test(s))break;
+  }
+  return s;
+}
+function trAttrs(el){['placeholder','aria-label','title'].forEach(function(a){var v=el.getAttribute&&el.getAttribute(a);if(v){var t=tr(v);if(t!==v)el.setAttribute(a,t)}})}
+function trNode(n){
+  if(n.nodeType===3){var v=tr(n.nodeValue);if(v!==n.nodeValue)n.nodeValue=v;return}
+  if(n.nodeType!==1||n.tagName==='SCRIPT'||n.tagName==='STYLE')return;
+  trAttrs(n);
+  var w=document.createTreeWalker(n,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT,null),x;
+  while((x=w.nextNode())){if(x.nodeType===3){var t=tr(x.nodeValue);if(t!==x.nodeValue)x.nodeValue=t}else trAttrs(x)}
+}
+function setLangButtons(){[].forEach.call(document.querySelectorAll('.langbtn'),function(b){b.textContent=LANG==='en'?'বাংলা':'English';b.onclick=function(){put('arjoCount.lang',LANG==='en'?'bn':'en');location.reload()}})}
+if(LANG==='en'){
+  document.documentElement.lang='en';trNode(document.body);
+  new MutationObserver(function(ms){ms.forEach(function(m){
+    if(m.type==='characterData')trNode(m.target);else if(m.type==='attributes')trAttrs(m.target);else [].forEach.call(m.addedNodes,trNode);
+  })}).observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['placeholder','aria-label','title']});
+}
+setLangButtons();
 
 /* ---------- scanning ---------- */
 var actx=null;
@@ -642,7 +991,7 @@ function undo(){
   }
   toast('বাতিল করার মতো স্ক্যান নেই');
 }
-function focusScan(){var s=$('scan');if(!$('overlay').classList.contains('on'))s.focus()}
+function focusScan(){var s=$('scan');if(!$('overlay').classList.contains('on')&&$('login').hidden&&view!=='users')s.focus()}
 
 /* ---------- dialog / toast ---------- */
 function ask(title,text,buttons){
@@ -703,7 +1052,7 @@ function loadRows(rows,meta,keep){
     rows.forEach(function(r){if(r.p!=null){(S.counts[r.l]=S.counts[r.l]||{})[r.s.toUpperCase()]=[r.p,Date.now()];delete r.p}});
     saveRows();saveCounts();put(K.log,S.log)}
   active='';renderAll();
-  if(cloudOn&&!booting){resetCursor();adoptLocal(S.counts,S.meta.done);flushSoon()}
+  if(cloudOn&&!booting){resetCursor();adoptLocal(S.counts,S.meta.done);pushSession();flushSoon()}
   $('last').dataset.state='';$('last').innerHTML='<div class="ttl">রিপোর্ট লোড হয়েছে। উপরে লোকেশন বেছে নিয়ে স্ক্যান শুরু করুন।</div>';
 }
 
@@ -745,8 +1094,8 @@ function buildBook(only){
   var dw=XLSX.utils.aoa_to_sheet(dr);dw['!cols']=[{wch:16},{wch:14},{wch:48},{wch:10},{wch:16},{wch:9},{wch:13},{wch:11},{wch:9},{wch:17},{wch:10}];dw['!autofilter']={ref:'A1:K'+dr.length};
   XLSX.utils.book_append_sheet(wb,dw,'Difference Report');
   sheets.forEach(function(s){XLSX.utils.book_append_sheet(wb,s[1],s[0])});
-  var lg=[['Time','Place','Code','Change','Type']];
-  S.log.forEach(function(e){if(LS.length===1&&e.l!==LS[0])return;lg.push([timeStr(e.ts),e.l,e.s,e.d,e.r?'Undo':e.u?(e.m?'Manual (cancelled)':'Scan (cancelled)'):e.m?'Manual':'Scan'])});
+  var lg=[['Time','Place','Code','Change','Type','User']];
+  S.log.forEach(function(e){if(LS.length===1&&e.l!==LS[0])return;lg.push([timeStr(e.ts),e.l,e.s,e.d,e.r?'Undo':e.u?(e.m?'Manual (cancelled)':'Scan (cancelled)'):e.m?'Manual':'Scan',e.by||(AUTH&&AUTH.user?AUTH.user.username:'')])});
   var lw=XLSX.utils.aoa_to_sheet(lg);lw['!cols']=[{wch:16},{wch:18},{wch:14},{wch:9},{wch:9}];
   XLSX.utils.book_append_sheet(wb,lw,'Scan Log');
   return wb;
@@ -767,7 +1116,7 @@ async function exportXlsx(rec,only){
 $('scan').addEventListener('keydown',function(e){if(e.key==='Enter'||e.key==='Tab'){if(this.value.trim()){e.preventDefault();var v=this.value;this.value='';addCount(v,stepVal(),false)}else if(e.key==='Enter')e.preventDefault()}});
 document.addEventListener('keydown',function(e){
   var t=e.target,tag=t&&t.tagName;if($('overlay').classList.contains('on'))return;
-  if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA'||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA'||e.ctrlKey||e.metaKey||e.altKey||!$('login').hidden||view==='users')return;
   if(e.key.length===1&&e.key!==' ')$('scan').focus();
 });
 $('tabs').addEventListener('click',function(e){var b=e.target.closest('.tab');if(!b)return;active=locs[+b.dataset.i];renderTabs();renderTable();renderTiles();renderRecent();if(view==='cat')renderCat();focusScan()});
@@ -797,7 +1146,7 @@ $('histBody').addEventListener('click',function(e){
   if(b.dataset.a==='xl'){if(it.id===S.meta.id)exportXlsx();else getRec(it).then(exportXlsx,fail)}
   if(b.dataset.a==='open')ask('এই Inventory খুলবেন?','"'+it.name+'" ('+dateStr(it.started||it.savedAt)+') খুলে আবার স্ক্যান করে গণনা চালাতে পারবেন। এখনকার গণনা তালিকায় আলাদা করে সেভ থাকবে।',[{label:'বাতিল'},{label:'খুলুন',cls:'primary',fn:function(){getRec(it).then(function(rec){return openSession(rec).then(function(){toast('খোলা হয়েছে: '+rec.name+'। এখন স্ক্যান করে গণনা চালাতে পারেন।')})},fail)}}]);
   if(b.dataset.a==='del')ask('মুছে ফেলবেন?','"'+it.name+'" ('+dateStr(it.started||it.savedAt)+') স্থায়ীভাবে মুছে যাবে'+(it.cloud?', সব কম্পিউটার থেকেই।':'।'),[{label:'বাতিল'},{label:'মুছে ফেলুন',cls:'danger',fn:function(){
-    (it.cloud?api('inv_sessions?id=eq.'+encodeURIComponent(it.id),{method:'DELETE',prefer:'return=minimal'}):Promise.resolve()).then(function(){return dbDo('readwrite',function(st){return st.delete(it.id)})}).then(renderHist,fail)}}]);
+    (it.cloud?rpc('app_session_delete',{p_sid:it.id}):Promise.resolve()).then(function(){return dbDo('readwrite',function(st){return st.delete(it.id)})}).then(renderHist,fail)}}]);
 });
 $('newerGo').onclick=function(){var id=$('newer').dataset.id;$('newer').hidden=true;fetchRec(id).then(function(rec){return openSession(rec).then(function(){toast('নতুন Inventory খোলা হয়েছে: '+rec.name)})},function(){toast('আনা যায়নি। আবার চেষ্টা করুন।')})};
 $('newerNo').onclick=function(){dismissed[$('newer').dataset.id]=1;$('newer').hidden=true;focusScan()};
@@ -805,15 +1154,15 @@ $('newerNo').onclick=function(){dismissed[$('newer').dataset.id]=1;$('newer').hi
 /* ---------- start ---------- */
 (async function(){
   getDl();
+  if(cloudOn&&!AUTH){booting=false;setSync();$('sync').hidden=true;$('reportInfo').textContent='';showLogin('');return}
+  showWho();
   var saved=get(K.rows);
   if(saved&&saved.rows&&saved.rows.length){
     S.rows=saved.rows;S.meta=saved.meta||{};var c=get(K.counts)||{};S.counts=c.counts||{};S.extras=c.extras||{};S.log=get(K.log)||[];
     if(!S.meta.id)S.meta.id='s'+(S.meta.loaded||Date.now());
-    if(!S.rows.some(function(r){return r.u!=null})){
-      try{var pr={},seed=await (await fetch('inventory.json')).json();seed.forEach(function(x){pr[x.s.toUpperCase()]=x});
-        S.rows.forEach(function(r){var x=pr[r.s.toUpperCase()];r.u=x?x.u:0;r.k=x?x.k:0});saveRows()}catch(e){}
-    }
     renderAll();archiveCurrent();
+  }else if(cloudOn){
+    renderAll();$('reportInfo').textContent='Inventory আনা হচ্ছে…';
   }else{
     try{var r=await fetch('inventory.json');var rows=await r.json();loadRows(mergeRows(rows),{name:'Inventory 03/12/2026',loaded:Date.now()});archiveCurrent()}
     catch(e){$('reportInfo').textContent='কোনো রিপোর্ট লোড নেই। Inventory রিপোর্ট আপলোড করুন।'}

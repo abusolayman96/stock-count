@@ -20,7 +20,7 @@ jobs:
           URL=$(grep -o "https://[a-z0-9]*\.supabase\.co" config.js | head -1)
           KEY=$(grep -o "eyJ[A-Za-z0-9._-]*" config.js | head -1)
           for i in 1 2 3; do
-            CODE=$(curl -s -o /tmp/out.txt -w "%{http_code}" "$URL/rest/v1/inv_sessions?select=id&limit=1" -H "apikey: $KEY" -H "Authorization: Bearer $KEY")
+            CODE=$(curl -s -o /tmp/out.txt -w "%{http_code}" -X POST "$URL/rest/v1/rpc/app_state" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d "{}")
             echo "attempt $i: HTTP $CODE"
             if [ "$CODE" = "200" ]; then exit 0; fi
             sleep 20
