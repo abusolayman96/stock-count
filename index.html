@@ -169,6 +169,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
     <button class="vbtn" data-v="req" id="vReq" aria-pressed="false" hidden>Adjustment ও Purchase অনুরোধ</button>
     <div class="grp" id="gAdmin" hidden>Admin</div>
     <button class="vbtn" data-v="users" id="vUsers" aria-pressed="false" hidden>ইউজার তৈরি ও অনুমতি</button>
+    <button class="vbtn" data-v="odoo" id="vOdoo" aria-pressed="false" hidden>Odoo সংযোগ</button>
   </div>
   <div class="foot">
     <span id="who" class="pill none" hidden></span>
@@ -302,6 +303,18 @@ button:disabled{opacity:.5;cursor:not-allowed}
     <thead><tr><th>ইমেইল / ইউজার নাম</th><th>নাম</th><th>ধরন</th><th>লোকেশন</th><th>অবস্থা</th><th></th></tr></thead>
     <tbody id="uBody"></tbody>
   </table>
+</div>
+
+<div id="odooView" class="pane" hidden>
+  <div class="panehead"><span>Odoo-র সাথে সংযোগের তথ্য। API key শুধু এখানে লিখুন, অন্য কোথাও পাঠাবেন না। সেভ করার পর key আর দেখানো হয় না।</span></div>
+  <form id="oForm" class="uform" autocomplete="off" style="flex-direction:column;align-items:stretch;max-width:520px">
+    <label for="oUrl">Odoo ঠিকানা</label><input type="text" id="oUrl" placeholder="https://fourfounders.net">
+    <label for="oDb">Database নাম</label><input type="text" id="oDb">
+    <label for="oLogin">Odoo লগইন ইমেইল</label><input type="text" id="oLogin">
+    <label for="oKey">API key</label><input type="password" id="oKey" autocomplete="new-password">
+    <button class="btn primary" type="submit" style="align-self:flex-start">সেভ করুন</button>
+    <span id="oMsg" role="status"></span>
+  </form>
 </div>
 
 <div id="urepView" class="pane" hidden>
@@ -511,10 +524,10 @@ function renderUrep(){
 }
 function setView(v){
   view=v;[].forEach.call(document.querySelectorAll('.vbtn'),function(b){b.setAttribute('aria-pressed',b.dataset.v===v)});
-  $('ledger').hidden=v!=='list';$('catView').hidden=v!=='cat';$('histView').hidden=v!=='hist';$('usersView').hidden=v!=='users';$('reqView').hidden=v!=='req';$('urepView').hidden=v!=='urep';
-  var noDesk=v==='hist'||v==='users'||v==='urep';$('desk').hidden=noDesk;$('tabs').hidden=noDesk;var pb=document.querySelector('.vbtn[data-v="'+v+'"]');$('pageTitle').textContent=pb?pb.firstChild.nodeValue:'';
+  $('ledger').hidden=v!=='list';$('catView').hidden=v!=='cat';$('histView').hidden=v!=='hist';$('usersView').hidden=v!=='users';$('reqView').hidden=v!=='req';$('urepView').hidden=v!=='urep';$('odooView').hidden=v!=='odoo';
+  var noDesk=v==='hist'||v==='users'||v==='urep'||v==='odoo';$('desk').hidden=noDesk;$('tabs').hidden=noDesk;var pb=document.querySelector('.vbtn[data-v="'+v+'"]');$('pageTitle').textContent=pb?pb.firstChild.nodeValue:'';
   [].forEach.call(document.querySelectorAll('#tools .chip'),function(c){c.hidden=v!=='list'});$('search').hidden=v!=='list';
-  if(v==='cat')renderCat();if(v==='hist')renderHist();if(v==='users')renderUsers();if(v==='req')renderReq();if(v==='urep')renderUrep();
+  if(v==='cat')renderCat();if(v==='hist')renderHist();if(v==='users')renderUsers();if(v==='req')renderReq();if(v==='urep')renderUrep();if(v==='odoo')renderOdoo();
 }
 function renderAll(){buildIndex();renderInfo();renderTabs();renderTable();renderTiles();renderRecent();if(view==='cat')renderCat()}
 function refreshAfterChange(){renderTabs();renderTiles();renderRecent();if(view==='cat')renderCat();if(view==='urep')renderUrep();snapSoon()}
@@ -743,7 +756,7 @@ function errText(e){return (e&&ERR[e.message])||((e&&e.http)?'কাজটি �
 function showWho(){
   if(!cloudOn||!AUTH)return;var u=AUTH.user;
   $('who').hidden=false;$('who').textContent=(u.display||u.username)+' · '+(u.role==='admin'?'Admin':(u.locs||[]).join(', ')||'কোনো লোকেশন নেই');
-  $('btnLogout').hidden=false;$('btnPw').hidden=false;$('vUsers').hidden=u.role!=='admin';$('gAdmin').hidden=u.role!=='admin';$('btnReq').hidden=false;$('vReq').hidden=false;
+  $('btnLogout').hidden=false;$('btnPw').hidden=false;$('vUsers').hidden=u.role!=='admin';$('gAdmin').hidden=u.role!=='admin';$('vOdoo').hidden=u.role!=='admin';$('btnReq').hidden=false;$('vReq').hidden=false;
 }
 function showLogin(msg){
   $('login').hidden=false;$('loginErr').textContent='';$('loginMsg').textContent=msg||'লগইন করুন';
@@ -866,9 +879,29 @@ $('reqBody').addEventListener('click',function(e){
   if(b.dataset.a==='no')ask('অনুরোধ নাকচ করবেন?',r.loc+' · '+(r.session_name||'')+' · '+r.created_by,[{label:'বাতিল'},{label:'নাকচ করুন',cls:'danger',fn:function(){decide(false)}}]);
 });
 
+function renderOdoo(){
+  if(!cloudOn||!isAdmin())return;$('oMsg').textContent='';
+  rpc('app_odoo_get').then(function(o){$('oUrl').value=o.url||'https://fourfounders.net';$('oDb').value=o.db||'';$('oLogin').value=o.login||'';$('oKey').value='';
+    $('oKey').placeholder=o.has_key?'API key সেভ আছে (বদলাতে চাইলে নতুনটা লিখুন)':'API key লিখুন';
+    $('oMsg').textContent=o.has_key?'সংযোগের তথ্য সেভ আছে।':'এখনও API key দেওয়া হয়নি।'}).catch(function(e){$('oMsg').textContent=errText(e)});
+}
+$('oForm').addEventListener('submit',function(e){
+  e.preventDefault();
+  rpc('app_odoo_set',{p_url:$('oUrl').value,p_db:$('oDb').value,p_login:$('oLogin').value,p_key:$('oKey').value}).then(function(){toast('Odoo সংযোগের তথ্য সেভ হয়েছে');renderOdoo()},function(er){$('oMsg').textContent=errText(er)});
+});
 /* ---------- language: Bangla (default) or English ---------- */
 var LANG=get('arjoCount.lang')==='en'?'en':'bn';
 var EN=[
+['Odoo-র সাথে সংযোগের তথ্য। API key শুধু এখানে লিখুন, অন্য কোথাও পাঠাবেন না। সেভ করার পর key আর দেখানো হয় না।','Connection details for Odoo. Enter the API key only here, do not send it anywhere else. The key is not shown again after saving.'],
+['API key সেভ আছে (বদলাতে চাইলে নতুনটা লিখুন)','API key is saved (type a new one to change it)'],
+['Odoo সংযোগের তথ্য সেভ হয়েছে','Odoo connection details saved'],
+['এখনও API key দেওয়া হয়নি।','No API key entered yet.'],
+['সংযোগের তথ্য সেভ আছে।','Connection details are saved.'],
+['Odoo লগইন ইমেইল','Odoo login email'],
+['API key লিখুন','Enter the API key'],
+['Database নাম','Database name'],
+['Odoo সংযোগ','Odoo connection'],
+['Odoo ঠিকানা','Odoo address'],
 ['এই Inventory-তে কোন ইউজার কোন লোকেশনে কতটা গুনেছে।','Who counted how much, in which location, in this Inventory.'],
 ['এই Inventory-তে এখনও কোনো স্ক্যান নেই।','No scans in this Inventory yet.'],
 ['Adjustment ও Purchase অনুরোধ','Adjustment & Purchase requests'],
@@ -1175,7 +1208,7 @@ function undo(){
   }
   toast('বাতিল করার মতো স্ক্যান নেই');
 }
-function focusScan(){var s=$('scan');if(!$('overlay').classList.contains('on')&&$('login').hidden&&view!=='users')s.focus()}
+function focusScan(){var s=$('scan');if(!$('overlay').classList.contains('on')&&$('login').hidden&&view!=='users'&&view!=='odoo')s.focus()}
 
 /* ---------- dialog / toast ---------- */
 function ask(title,text,buttons){
@@ -1300,7 +1333,7 @@ async function exportXlsx(rec,only){
 $('scan').addEventListener('keydown',function(e){if(e.key==='Enter'||e.key==='Tab'){if(this.value.trim()){e.preventDefault();var v=this.value;this.value='';addCount(v,stepVal(),false)}else if(e.key==='Enter')e.preventDefault()}});
 document.addEventListener('keydown',function(e){
   var t=e.target,tag=t&&t.tagName;if($('overlay').classList.contains('on'))return;
-  if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA'||e.ctrlKey||e.metaKey||e.altKey||!$('login').hidden||view==='users')return;
+  if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA'||e.ctrlKey||e.metaKey||e.altKey||!$('login').hidden||view==='users'||view==='odoo')return;
   if(e.key.length===1&&e.key!==' ')$('scan').focus();
 });
 $('tabs').addEventListener('click',function(e){var b=e.target.closest('.tab');if(!b)return;active=locs[+b.dataset.i];renderTabs();renderTable();renderTiles();renderRecent();if(view==='cat')renderCat();if(view==='req')renderReq();focusScan()});
